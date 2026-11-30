@@ -1,0 +1,54 @@
+npf,review_substrates,review_nitrate,wulff_GA
+NPF1.1,nitrate GA JA-Ile,yes,importer
+NPF1.2,nitrate GA JA-Ile,yes,permeable GAs only
+NPF1.3,nitrate,yes,likely non-functional
+NPF2.1,GA,,permeable GAs only
+NPF2.2,,,likely non-functional
+NPF2.3,nitrate GA,yes,importer
+NPF2.4,nitrate Cl- GA JA-Ile(±),yes,importer
+NPF2.5,Cl- GA ABA,,importer
+NPF2.6,GA JA-Ile(±),,"negative, inferred"
+NPF2.7,nitrate GA JA-Ile(±),yes,importer
+NPF2.8,flavonoid,no,non-importer
+NPF2.9,nitrate GA GSL,yes,permeable GAs only
+NPF2.10,nitrate GA GSL JA JA-Ile(±),yes,non-importer
+NPF2.11,nitrate GA GSL,yes,permeable GAs only
+NPF2.12,nitrate ABA GA,yes,importer
+NPF2.13,nitrate ABA GA GSL JA-Ile(±),yes,importer
+NPF2.14,ABA GA,no,non-importer
+NPF3.1,nitrate ABA GA JA-Ile nitrite,yes,importer
+NPF4.1,ABA GA,,importer
+NPF4.2,ABA,,"negative, inferred"
+NPF4.3,,no,"negative, inferred"
+NPF4.4,,no,"negative, inferred"
+NPF4.5,ABA,no,"negative, inferred"
+NPF4.6,nitrate ABA K+ Na+ Li+,yes,importer
+NPF4.7,ABA,,"negative, inferred"
+NPF5.1,ABA GA,no,"negative, inferred"
+NPF5.2,ABA dipeptide GA,,"negative, inferred"
+NPF5.3,ABA,no,"negative, inferred"
+NPF5.4,,no,"negative, inferred"
+NPF5.5,nitrate,yes,non-importer
+NPF5.6,GA,,"negative, inferred"
+NPF5.7,ABA GA JA-Ile,no,"negative, inferred"
+NPF5.8,nitrate nicotianamine,yes,"negative, inferred"
+NPF5.9,nitrate nicotianamine,yes,"negative, inferred"
+NPF5.10,nitrate,yes,non-importer
+NPF5.11,nitrate,yes,non-importer
+NPF5.12,nitrate IBA,yes,non-importer
+NPF5.13,,,"negative, inferred"
+NPF5.14,nitrate,yes,"negative, inferred"
+NPF5.15,,,"negative, inferred"
+NPF5.16,nitrate,yes,non-importer
+NPF6.1,,,"negative, inferred"
+NPF6.2,nitrate,yes,non-importer
+NPF6.3,nitrate Cl- chlorate IAA,yes,non-importer
+NPF6.4,,,"negative, inferred"
+NPF7.1,IAA,,"negative, inferred"
+NPF7.2,nitrate,yes,non-importer
+NPF7.3,nitrate IBA K+,yes,non-importer
+NPF8.1,dipeptide tripeptide dimethylarsenate,no,non-importer
+NPF8.2,dipeptide dimethylarsenate,no,non-importer
+NPF8.3,dipeptide,no,non-importer
+NPF8.4,glycerate,no,"negative, inferred"
+NPF8.5,nitrate,yes,"negative, inferred"

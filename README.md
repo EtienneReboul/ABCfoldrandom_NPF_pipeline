@@ -40,6 +40,7 @@ stored in about **27 GB** of Parquet instead, and no CIF is kept (see
                                                  5b tm_minimize    OpenMM minimization of those models (GPU)
                                                  6 tm_cavity       pyKVFinder pocket openings of those      [report]
                                                                    models, raw + minimized, vs the state
+                                                 6c tm_consensus   geometry + pocket: a grade per corner   [report]
                                                  7 run_stats       GPU time + storage of every job          [report]
                                                    onsuccess       reports/report.zip
 ```
@@ -299,4 +300,5 @@ Every job checks its GPU and records how much it used it:
 | `results/<protein>/predictions/<depth>/<backend>/` | `models.parquet`, `pae.parquet`, `atoms.parquet`, `run.json` |
 | `results/<protein>/models.parquet` | every model of a protein, scores + TM pLDDT, no binary columns |
 | `results/<protein>/tm_pca/` | PCA table, `model.npz`, `structures/` (+ `view.cxc`) |
+| `reports/tm_consensus/` | geometry + pocket per PCA corner: `corners.csv`, `proteins.csv`, `holdout.json` |
 | `results/<protein>/tm_states/` | per-model state + alpha, `cavity[_minimized].parquet` (pyKVFinder pocket), `structures/` and `minimized/` (`{pool,OF,Occ,IF}/` + `view.cxc`), `minimize.parquet` |

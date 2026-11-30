@@ -1,0 +1,4 @@
+name: abcfoldrandom-npf-mafft
+channels: [conda-forge, bioconda]
+dependencies:
+  - mafft

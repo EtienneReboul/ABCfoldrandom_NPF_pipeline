@@ -1,0 +1,53 @@
+{
+ "protein": "NPF5.9_Q9SRI2",
+ "source": "mapped from the 48 NPFs with a CDD site (scripts/map_cdd_sites.py)",
+ "ambiguous": {
+  "structure_only": [],
+  "sequence_only": []
+ },
+ "features": [
+  {
+   "cdd": "mapped",
+   "name": "mapped by homology",
+   "description": "putative chemical substrate binding pocket (mapped)",
+   "residues": [
+    24,
+    25,
+    28,
+    29,
+    32,
+    65,
+    127,
+    128,
+    130,
+    131,
+    132,
+    135,
+    173,
+    176,
+    177,
+    180,
+    323,
+    326,
+    327,
+    330,
+    331,
+    332,
+    335,
+    367,
+    371,
+    454,
+    455,
+    459,
+    463,
+    479,
+    482,
+    483,
+    486,
+    487,
+    490
+   ],
+   "aa": "ERFKAPLGLNPQYVCSLFAFQLTIMSDVQFYTFGS"
+  }
+ ]
+}

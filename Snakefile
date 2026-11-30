@@ -17,6 +17,7 @@ OpenFold3, Protenix, RosettaFold3) instead of AF2, for every Arabidopsis NPF:
   5b tm_minimize     OpenMM minimization of those models (GPU; NanoPulldown's scheme)
   6  tm_cavity       pyKVFinder substrate pocket of those models, raw and
                     minimized: open outside / inside / occluded vs the PCA state -> report
+  6c tm_consensus    geometry + pocket, one grade per PCA corner      -> report
   7  run_stats       timings + storage of every GPU job                -> report
   onsuccess: reports/report.zip
 
@@ -48,6 +49,8 @@ ST = config["store"]
 TP = config.get("tm_pca") or {}
 TS = config.get("tm_states") or {}
 TC = config.get("tm_cavity") or {}
+TPK = config.get("tm_pockets") or {}
+TCO = config.get("tm_consensus") or {}
 TM = config.get("tm_minimize") or {}
 HPC = config.get("hpc") or {}
 FMTS = ",".join(config["report"]["figure_formats"])
@@ -107,6 +110,7 @@ rule all:
         str(REP / "tm_states" / "tm_states_summary.csv"),
         str(REP / "tm_cavity" / "tm_cavity_summary.csv"),
         str(REP / "tm_cavity" / "tm_cavity_summary_minimized.csv"),
+        str(REP / "tm_consensus" / "corners.csv"),
         str(REP / "run_stats" / "run_stats.csv"),
 
 
@@ -486,6 +490,110 @@ rule tm_cavity_summary_minimized:
     shell:
         "{PY}/tm_cavity_summary.py --tables {input} --label 'OpenMM-minimized models' --out {output.table} "
         "--fig {output.fig} --formats {FMTS} > {log} 2>&1"
+
+
+def pocket_site(wc):
+    """CDD site, or the homology-mapped one (scripts/map_cdd_sites.py) where InterPro has none."""
+    m = Path("resources/cdd_mapped") / f"{wc.protein}.json"
+    return str(m) if m.exists() else str(INP / wc.protein / "cdd_sites.json")
+
+
+# Pocket of EVERY fitted model (step 6 only does the exported ones): ~9 CPU-h
+# per protein, run on CAIUS (README "Pockets of every model").
+rule tm_pockets:
+    input:
+        states=str(RES / "{protein}" / "tm_states" / "tm_states.parquet"),
+        topology=str(INP / "{protein}" / "topology.json"),
+        cdd=pocket_site,
+    output:
+        table=str(RES / "{protein}" / "tm_pockets" / "pockets.parquet"),
+    log:
+        str(LOG / "tm_pockets" / "{protein}.log"),
+    conda:
+        "envs/cavity.yaml"
+    threads: int(TPK.get("cpus", 8))
+    resources:
+        mem_mb=int(TPK.get("mem_mb", 24000)),
+        runtime=int(TPK.get("runtime", 480)),
+        cpus_per_task=int(TPK.get("cpus", 8)),
+    params:
+        model=lambda wc: str(RES / wc.protein / "tm_pca" / "model.npz"),
+        vol=TC.get("volume_cutoff", 100), po=TC.get("probe_out", 8.0), area=TC.get("min_area", 20),
+        z=TC.get("side_z", 0.5), cdd=TC.get("min_cdd_frac", 0.4),
+    shell:
+        """
+        OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 KMP_WARNINGS=0 {PY}/tm_pockets.py --states {input.states} \
+          --model {params.model} --topology {input.topology} --cdd {input.cdd} --volume-cutoff {params.vol} \
+          --probe-out {params.po} --min-area {params.area} --side-z {params.z} --min-cdd-frac {params.cdd} \
+          --threads {threads} --out {output.table} > {log} 2>&1
+        """
+
+
+rule tm_pockets_all:
+    input:
+        [str(RES / p / "tm_pockets" / "pockets.parquet") for p in PROTEINS],
+
+
+# Pocket-first states. Not in `all`: needs tm_pockets (CAIUS).
+rule tm_pocket_states:
+    input:
+        pockets=str(RES / "{protein}" / "tm_pockets" / "pockets.parquet"),
+        states=str(RES / "{protein}" / "tm_states" / "tm_states.parquet"),
+        cdd=pocket_site,
+    output:
+        table=str(RES / "{protein}" / "tm_pocket_states" / "states.parquet"),
+        fig=str(REP / "tm_pocket_states" / "{protein}.svg"),
+    log:
+        str(LOG / "tm_pocket_states" / "{protein}.log"),
+    conda:
+        "envs/analysis.yaml"
+    resources:
+        mem_mb=8000,
+        runtime=60,
+    params:
+        model=lambda wc: str(RES / wc.protein / "tm_pca" / "model.npz"),
+        ratio=TPK.get("max_vol_ratio", 0.4), nm=TPK.get("min_models", 5), ns=TPK.get("min_seeds", 2),
+        dom=TPK.get("backend_dominance", 0.9), n=TPK.get("n_export", 20), per=TPK.get("max_per_run", 2),
+    shell:
+        """
+        {PY}/tm_pocket_states.py --pockets {input.pockets} --states {input.states} --model {params.model} \
+          --cdd {input.cdd} --max-vol-ratio {params.ratio} --min-models {params.nm} --min-seeds {params.ns} \
+          --backend-dominance {params.dom} --n-export {params.n} --max-per-run {params.per} --out {output.table} \
+          --fig {output.fig} --formats {FMTS} > {log} 2>&1
+        """
+
+
+rule tm_pocket_states_all:
+    input:
+        [str(RES / p / "tm_pocket_states" / "states.parquet") for p in PROTEINS],
+
+
+# Geometry (step 5) + pocket (step 6): one grade per corner.
+rule tm_consensus:
+    input:
+        states=[str(RES / p / "tm_states" / "tm_states.parquet") for p in PROTEINS],
+        raw=[str(RES / p / "tm_states" / "cavity.parquet") for p in PROTEINS],
+        mini=[str(RES / p / "tm_states" / "cavity_minimized.parquet") for p in PROTEINS],
+    output:
+        table=str(REP / "tm_consensus" / "corners.csv"),
+        proteins=str(REP / "tm_consensus" / "proteins.csv"),
+        holdout=str(REP / "tm_consensus" / "holdout.json"),
+        fig=report(str(REP / "tm_consensus" / "consensus.svg"), category="4. Conformational states (OF / Occ / IF)",
+                   subcategory="family overview", labels={"view": "consensus (geometry + pocket)"},
+                   caption="report/captions/tm_consensus.rst"),
+    log:
+        str(LOG / "tm_consensus.log"),
+    conda:
+        "envs/analysis.yaml"
+    params:
+        frac=TCO.get("min_frac", 0.7), n=TCO.get("min_informative", 10),
+        override="--override" if TCO.get("override", False) else "",
+    shell:
+        """
+        {PY}/tm_consensus.py --raw {input.raw} --minimized {input.mini} --min-frac {params.frac} \
+          --min-informative {params.n} {params.override} --out {output.table} --proteins {output.proteins} \
+          --holdout {output.holdout} --fig {output.fig} --formats {FMTS} > {log} 2>&1
+        """
 
 
 rule run_stats:

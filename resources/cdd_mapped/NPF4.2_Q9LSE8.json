@@ -1,0 +1,53 @@
+{
+ "protein": "NPF4.2_Q9LSE8",
+ "source": "mapped from the 48 NPFs with a CDD site (scripts/map_cdd_sites.py)",
+ "ambiguous": {
+  "structure_only": [],
+  "sequence_only": []
+ },
+ "features": [
+  {
+   "cdd": "mapped",
+   "name": "mapped by homology",
+   "description": "putative chemical substrate binding pocket (mapped)",
+   "residues": [
+    38,
+    39,
+    42,
+    43,
+    46,
+    79,
+    146,
+    147,
+    149,
+    150,
+    151,
+    154,
+    177,
+    180,
+    181,
+    184,
+    307,
+    310,
+    311,
+    314,
+    315,
+    316,
+    319,
+    351,
+    355,
+    428,
+    429,
+    433,
+    437,
+    453,
+    456,
+    457,
+    460,
+    461,
+    464
+   ],
+   "aa": "ENFIGTTGLKAPYICCTMSVAQTMISDLLTGWTAF"
+  }
+ ]
+}

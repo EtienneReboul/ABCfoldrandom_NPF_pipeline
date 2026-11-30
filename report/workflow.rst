@@ -26,7 +26,8 @@ Sections:
    written for ChimeraX to ``results/<protein>/tm_states/structures/``,
    and checked with pyKVFinder: does the CDD substrate pocket of each of
    those models open outside, inside, or not at all? Run on the raw
-   models and on OpenMM-minimized copies (side chains move the openings).
+   models and on OpenMM-minimized copies (side chains move the openings). A consensus
+   (``tm_consensus``) grades each corner by geometry and pocket together.
 
 Structures are not kept as CIF files: ``scripts/export_models.py`` rebuilds
 any model as mmCIF / PDB from the Parquet store (README).

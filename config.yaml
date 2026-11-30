@@ -74,6 +74,26 @@ tm_minimize:
   pre_relax_steps: 500
   max_minutes: 15                 # per model
 
+# ── pyKVFinder pocket of every fitted model (scripts/tm_pockets.py) ───────
+# detection settings: tm_cavity above. Target tm_pockets_all, run on CAIUS.
+tm_pockets:
+  cpus: 8
+  mem_mb: 24000
+  runtime: 480               # minutes (~9 CPU-h per protein on an M4 Max)
+  # states from those pockets (scripts/tm_pocket_states.py)
+  max_vol_ratio: 0.4         # Occ: closed AND volume <= this x the smaller OF / IF median
+  min_models: 5              # a state is "sampled" with this many models ...
+  min_seeds: 2               # ... from this many (backend, seed) runs
+  backend_dominance: 0.9     # flag a state when one backend gives >= this fraction
+  n_export: 20               # most typical models per sampled state ...
+  max_per_run: 2             # ... at most this many per (backend, seed)
+
+# ── Geometry + pocket, one grade per corner (scripts/tm_consensus.py) ─────
+tm_consensus:
+  min_frac: 0.7              # pocket vote: this fraction of the usable models on one state ...
+  min_informative: 10        # ... among at least this many (of n_export), raw AND minimized
+  override: false            # true: a clear vote relabels the corner; false: conflicts are only flagged
+
 # ── Report ───────────────────────────────────────────────────────────────
 report:
   figure_formats: ["svg"]

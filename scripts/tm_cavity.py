@@ -92,6 +92,10 @@ def analyse(path: Path, topo, cdd, a, vdw):
         atomic = pyKVFinder.read_pdb(tmp, vdw)
     finally:
         os.unlink(tmp)
+    return analyse_atoms(atomic, topo, cdd, a)
+
+
+def analyse_atoms(atomic, topo, cdd, a):
     atomic = atomic[[not str(n).startswith("H") for n in atomic[:, 3]]]   # heavy atoms only
     ctr, nrm, H = membrane_frame(atomic, topo)
     verts = pyKVFinder.get_vertices(atomic, probe_out=a.probe_out, step=STEP)
