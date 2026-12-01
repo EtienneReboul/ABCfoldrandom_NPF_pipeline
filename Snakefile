@@ -58,6 +58,7 @@ TP = config.get("tm_pca") or {}
 TS = config.get("tm_states") or {}
 TC = config.get("tm_cavity") or {}
 TPK = config.get("tm_pockets") or {}
+TOS = config.get("tm_occluded_sides") or {}
 TCO = config.get("tm_consensus") or {}
 TM = config.get("tm_minimize") or {}
 HPC = config.get("hpc") or {}
@@ -550,7 +551,11 @@ rule tm_pocket_states:
         cdd=pocket_site,
     output:
         table=str(RES / "{protein}" / "tm_pocket_states" / "states.parquet"),
-        fig=str(REP / "tm_pocket_states" / "{protein}.svg"),
+        fig=report(str(REP / "tm_pocket_states" / "{protein}.svg"),
+                   category="5. States from the pocket (pyKVFinder)",
+                   subcategory=lambda wc: SUBCAT[wc.protein],
+                   labels=lambda wc: {**labels(wc), "view": "every model, pocket call"},
+                   caption="report/captions/tm_pocket_states.rst"),
     log:
         str(LOG / "tm_pocket_states" / "{protein}.log"),
     conda:
@@ -574,6 +579,34 @@ rule tm_pocket_states:
 rule tm_pocket_states_all:
     input:
         [str(RES / p / "tm_pocket_states" / "states.parquet") for p in PROTEINS],
+
+
+# Family view of the pocket-first calls. Not in `all`: needs tm_pockets (CAIUS).
+rule tm_pocket_summary:
+    input:
+        [str(RES / p / "tm_pocket_states" / "states.parquet") for p in PROTEINS],
+    output:
+        table=str(REP / "tm_pocket_states" / "summary.csv"),
+        fig=report(str(REP / "tm_pocket_states" / "summary.svg"),
+                   category="5. States from the pocket (pyKVFinder)",
+                   subcategory="family overview", labels={"view": "all proteins"},
+                   caption="report/captions/tm_pocket_summary.rst"),
+    log:
+        str(LOG / "tm_pocket_summary.log"),
+    conda:
+        "envs/analysis.yaml"
+    resources:
+        mem_mb=8000,
+        runtime=30,
+    params:
+        nm=TPK.get("min_models", 5), ns=TPK.get("min_seeds", 2), dom=TPK.get("backend_dominance", 0.9),
+        gap=TPK.get("min_geom_gap", 2.0),
+    shell:
+        """
+        {PY}/tm_pocket_summary.py --tables {input} --min-models {params.nm} --min-seeds {params.ns} \
+          --backend-dominance {params.dom} --min-geom-gap {params.gap} --out {output.table} \
+          --fig {output.fig} --formats {FMTS} > {log} 2>&1
+        """
 
 
 # OpenMM minimization of the pocket-first exports (same script as step 5b, on
@@ -618,7 +651,11 @@ rule tm_pocket_descriptors:
         cdd=pocket_site,
     output:
         table=str(RES / "{protein}" / "tm_pocket_states" / "descriptors.parquet"),
-        fig=str(REP / "tm_pocket_descriptors" / "{protein}.svg"),
+        fig=report(str(REP / "tm_pocket_descriptors" / "{protein}.svg"),
+                   category="5. States from the pocket (pyKVFinder)",
+                   subcategory=lambda wc: SUBCAT[wc.protein],
+                   labels=lambda wc: {**labels(wc), "view": "pocket descriptors (fpocket)"},
+                   caption="report/captions/tm_pocket_descriptors.rst"),
     log:
         str(LOG / "tm_pocket_descriptors" / "{protein}.log"),
     conda:
@@ -638,6 +675,45 @@ rule tm_pocket_descriptors:
 rule tm_pocket_descriptors_all:
     input:
         [str(RES / p / "tm_pocket_states" / "descriptors.parquet") for p in PROTEINS],
+
+
+# Outward- vs inward-occluded (scripts/tm_occluded_sides.py), on the occluded
+# models only (~10 % of them): one SLURM job per protein. Needs tm_pockets.
+rule tm_occluded_sides:
+    input:
+        states=str(RES / "{protein}" / "tm_pocket_states" / "states.parquet"),
+        tm_states=str(RES / "{protein}" / "tm_states" / "tm_states.parquet"),
+        topology=str(INP / "{protein}" / "topology.json"),
+        cdd=pocket_site,
+    output:
+        table=str(RES / "{protein}" / "tm_pocket_states" / "sides.parquet"),
+    log:
+        str(LOG / "tm_occluded_sides" / "{protein}.log"),
+    conda:
+        "envs/cavity.yaml"
+    threads: int(TOS.get("cpus", 8))
+    resources:
+        mem_mb=int(TOS.get("mem_mb", 24000)),
+        runtime=int(TOS.get("runtime", 240)),
+        cpus_per_task=int(TOS.get("cpus", 8)),
+    params:
+        model=lambda wc: str(RES / wc.protein / "tm_pca" / "model.npz"),
+        vol=TC.get("volume_cutoff", 100), po=TC.get("probe_out", 8.0), area=TC.get("min_area", 20),
+        z=TC.get("side_z", 0.5), thin=TOS.get("thin_gap", 2.5), maxg=TOS.get("max_gap", 15.0),
+    shell:
+        """
+        OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 KMP_WARNINGS=0 {PY}/tm_occluded_sides.py \
+          --states {input.states} --tm-states {input.tm_states} --model {params.model} \
+          --topology {input.topology} --cdd {input.cdd} --volume-cutoff {params.vol} \
+          --probe-out {params.po} --min-area {params.area} --side-z {params.z} \
+          --thin-gap {params.thin} --max-gap {params.maxg} --threads {threads} \
+          --out {output.table} > {log} 2>&1
+        """
+
+
+rule tm_occluded_sides_all:
+    input:
+        [str(RES / p / "tm_pocket_states" / "sides.parquet") for p in PROTEINS],
 
 
 # Geometry (step 5) + pocket (step 6): one grade per corner.

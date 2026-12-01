@@ -87,6 +87,25 @@ tm_pockets:
   backend_dominance: 0.9     # flag a state when one backend gives >= this fraction
   n_export: 20               # most typical models per sampled state ...
   max_per_run: 2             # ... at most this many per (backend, seed)
+  # family summary (scripts/tm_pocket_summary.py)
+  min_geom_gap: 2.0          # A: OF models must be this much more outward-open
+                             # (Ca bundle) than IF ones, else the call cannot be
+                             # cross-checked against the geometry. Family median
+                             # 6.7, next-lowest 4.5, NPF2.2 0.07.
+
+# ── Outward- vs inward-occluded (scripts/tm_occluded_sides.py) ───────────
+# Runs on the occluded models only (~10 % of them): one SLURM job per protein.
+tm_occluded_sides:
+  cpus: 8
+  mem_mb: 24000
+  runtime: 240               # minutes
+  thin_gap: 2.5              # A: at or below this the pocket is sealed from an
+                             # open vestibule by one side chain -> a pinched
+                             # OF / IF, not occluded. The gap histogram has its
+                             # mode at 1-2 A and its valley at 2.5-3.0 A (pilot,
+                             # 1110 models / 10 proteins); 2.0-3.0 moves the
+                             # thin fraction from 19 % to 31 %, so report the range.
+  max_gap: 15.0              # A: no vestibule within this -> "isolated"
 
 # ── Geometry + pocket, one grade per corner (scripts/tm_consensus.py) ─────
 tm_consensus:
