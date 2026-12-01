@@ -50,11 +50,11 @@ import pandas as pd  # noqa: E402
 
 from common import save_fig  # noqa: E402
 
-STATES = ["OF", "Occ-OF", "Occ-IF", "IF"]
-BINS = STATES + ["Occ", "occluded-large", "other", "no pocket"]
+STATES = ["OF", "Occ-OF", "Occ", "Occ-IF", "IF"]
+BINS = STATES + ["occluded-large", "other", "no pocket"]
 COLORS = {"OF": "#d62728", "Occ-OF": "#f0a30a", "Occ-IF": "#17a398", "IF": "#2457c5",
           "Occ": "#c7a76c", "occluded-large": "#9467bd", "other": "#8c8c8c", "no pocket": "#d0d0d0"}
-OCC = ["Occ-OF", "Occ-IF"]
+OCC = ["Occ-OF", "Occ", "Occ-IF"]
 
 
 def ncol(b: str) -> str:

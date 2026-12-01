@@ -13,7 +13,8 @@ Label of a model, from the pocket call:
   both-open / lateral-only -> "other"; no pocket / error -> "no pocket"
 
 With --sides (scripts/tm_occluded_sides.py) the occluded models are resolved
-further, and this changes two things.
+further, and this changes two things. The thresholds are applied here, not in
+that script, so changing them costs a re-label and not the (CAIUS) measurement.
 
 First, a correction. An occluded call only means the pocket has no opening of
 its own; when a single side chain is all that separates it from a vestibule
@@ -24,15 +25,23 @@ occluded-large cut is measured against is itself corrected. Family-wide this
 moves about a quarter of the occluded models, and nearly half of the
 occluded-large ones.
 
-Second, a split. What remains genuinely sealed is sealed *towards* one side,
-and that is the outward- / inward-occluded distinction of the alternating-
-access cycle:
-  extra-occluded -> Occ-OF      intra-occluded -> Occ-IF
-Both are states in their own right and are exported separately. The handful of
-models with no vestibule within max_gap ("isolated"), and any model missing
-from the sides table, keep the undifferentiated label Occ, which is then not a
-state. The split is validated by the Ca bundle geometry, which the pocket call
-never sees: Occ-OF is more outward-open than Occ-IF in all 53 NPFs.
+Second, a split. What remains genuinely sealed may be sealed *towards* one
+side -- the outward- / inward-occluded distinction of the alternating-access
+cycle -- but only when the two sides are far enough apart to tell:
+
+  margin = |gap_extra - gap_intra| >= min_margin  ->  Occ-OF / Occ-IF
+  otherwise                                       ->  Occ, sealed from both
+
+The margin, not the distance, is what decides. A pocket walled off by more
+than 6 A on both sides still carries a usable side signal if one wall is
+clearly thinner (AUC 0.675), whereas a near-tie does not, however close the
+vestibules are. Validated against the Ca bundle opening, which the pocket call
+never sees, as the AUC within each protein (pooling proteins is confounded:
+they differ in baseline opening). Per margin band: 0.52 below 0.5 A and 0.56
+from 0.5-1 A -- chance -- then 0.70, 0.76, 0.82 and 0.94 above. The break at
+1 A is sharp, which is where min_margin is set; it labels 81 % of the sealed
+models at AUC 0.88 and leaves the rest as Occ. Occ is a state in its own
+right: a symmetrically buried pocket, the true occluded intermediate.
 A state is "sampled" with >= min_models models from >= min_seeds distinct
 (backend, seed) runs; "single backend" flags a state where one backend gives
 >= backend_dominance of the models (possible predictor bias, not excluded).
@@ -68,7 +77,24 @@ BASE = {"extra-open": "OF", "intra-open": "IF", "occluded": "Occ", "both-open": 
 # the transport axis as a colour ramp: outward red -> inward blue
 STATE_COLORS = {"OF": "#d62728", "Occ-OF": "#f0a30a", "Occ-IF": "#17a398", "IF": "#2457c5", "Occ": "#f0a30a"}
 GREY = {"occluded-large": "#9467bd", "other": "#8c8c8c", "no pocket": "#d0d0d0", "Occ": "#c7a76c"}
-SPLIT = {"thin-extra": "OF", "thin-intra": "IF", "extra-occluded": "Occ-OF", "intra-occluded": "Occ-IF"}
+# Occ keeps the amber of the old three-state scheme; Occ-OF / Occ-IF flank it
+STATE_COLORS["Occ"] = "#c7a76c"
+
+
+def classify(ge, gi, thin_gap, min_margin):
+    """Label an occluded model from its two gaps (NaN = no vestibule on that side).
+
+    A gap at or below thin_gap is one side chain: the model is a pinched OF / IF.
+    Otherwise a decisive margin gives the side it faces; a near-tie leaves it Occ,
+    sealed from both sides.
+    """
+    e, i = ge.fillna(np.inf), gi.fillna(np.inf)
+    near_e = e <= i
+    mn, margin = np.minimum(e, i), (e - i).abs()
+    out = pd.Series("Occ", index=ge.index, dtype=object)
+    out = out.mask(margin >= min_margin, pd.Series(np.where(near_e, "Occ-OF", "Occ-IF"), index=ge.index))
+    out = out.mask(mn <= thin_gap, pd.Series(np.where(near_e, "OF", "IF"), index=ge.index))
+    return out.mask(~np.isfinite(mn), "Occ")          # no vestibule at all within max_gap
 
 
 def coarse(lab):
@@ -83,27 +109,27 @@ def agree(lab, old, states):
 
 
 def states_for(sides) -> list[str]:
-    """The states that are exported: Occ splits in two once the sides are known."""
-    return ["OF", "Occ-OF", "Occ-IF", "IF"] if sides is not None else ["OF", "Occ", "IF"]
+    """The states that are exported: Occ gains a side-facing pair once the sides are known."""
+    return ["OF", "Occ-OF", "Occ", "Occ-IF", "IF"] if sides is not None else ["OF", "Occ", "IF"]
 
 
 def assign(d, max_ratio, sides=None):
-    """sides: the `kind` column of tm_occluded_sides, aligned to d (NaN where absent)."""
+    """sides: the per-model label from classify(), aligned to d (NaN where absent)."""
     lab = d["call"].map(BASE)
     if lab.isna().any():
         raise SystemExit(f"unknown pocket call: {sorted(d.loc[lab.isna(), 'call'].unique())}")
     if sides is not None:
         # a pinched open model is not occluded: correct it BEFORE the medians are taken,
         # so the occluded-large reference below is measured against corrected OF / IF
-        for k in ("thin-extra", "thin-intra"):
-            lab = lab.mask(lab.eq("Occ") & sides.eq(k), SPLIT[k])
+        for k in ("OF", "IF"):
+            lab = lab.mask(lab.eq("Occ") & sides.eq(k), k)
     med = [d.loc[lab == s, "volume"].median() for s in ("OF", "IF") if (lab == s).any()]
     ref = float(min(med)) if med else float("nan")
     ratio = d["volume"] / ref
     lab = lab.mask((lab == "Occ") & (ratio > max_ratio), "occluded-large")
     if sides is not None:                      # what is still sealed: sealed towards which side?
-        for k in ("extra-occluded", "intra-occluded"):
-            lab = lab.mask(lab.eq("Occ") & sides.eq(k), SPLIT[k])
+        for k in ("Occ-OF", "Occ-IF"):
+            lab = lab.mask(lab.eq("Occ") & sides.eq(k), k)
     return lab, ratio, ref
 
 
@@ -116,6 +142,9 @@ def main() -> int:
     ap.add_argument("--sides", type=Path, default=None,
                     help="tm_occluded_sides sides.parquet: splits Occ into Occ-OF / Occ-IF "
                          "and moves the pinched models back to OF / IF")
+    ap.add_argument("--thin-gap", type=float, default=2.5, help="<= this: a pinched OF / IF, not occluded")
+    ap.add_argument("--min-margin", type=float, default=1.0,
+                    help="|gap_extra - gap_intra| below this: no side, the model stays Occ")
     ap.add_argument("--max-vol-ratio", type=float, default=0.4)
     ap.add_argument("--min-models", type=int, default=5)
     ap.add_argument("--min-seeds", type=int, default=2)
@@ -134,9 +163,13 @@ def main() -> int:
         sd = pd.read_parquet(a.sides)
         sd = sd[sd["status"] == "ok"] if "status" in sd.columns else sd
         key = ["depth", "model_id"]
-        sides = d[key].merge(sd[key + ["kind", "gap"]], on=key, how="left")
-        d["side_kind"], d["side_gap"] = sides["kind"].to_numpy(), sides["gap"].to_numpy()
-        sides = d["side_kind"]
+        m = d[key].merge(sd[key + ["gap_extra", "gap_intra"]], on=key, how="left")
+        ge = pd.to_numeric(m["gap_extra"], errors="coerce")
+        gi = pd.to_numeric(m["gap_intra"], errors="coerce")
+        d["gap_extra"], d["gap_intra"] = ge.to_numpy(), gi.to_numpy()
+        d["side_margin"] = (ge.fillna(np.inf) - gi.fillna(np.inf)).abs().replace(np.inf, np.nan).to_numpy()
+        sides = classify(ge, gi, a.thin_gap, a.min_margin)
+        sides = sides.mask(ge.isna() & gi.isna())
         miss = int((d["call"].eq("occluded") & sides.isna()).sum())
         if miss:
             print(f"[pocket_states] {protein}: {miss} occluded models missing from {a.sides} -> left as Occ")

@@ -105,7 +105,17 @@ tm_occluded_sides:
                              # mode at 1-2 A and its valley at 2.5-3.0 A (pilot,
                              # 1110 models / 10 proteins); 2.0-3.0 moves the
                              # thin fraction from 19 % to 31 %, so report the range.
-  max_gap: 15.0              # A: no vestibule within this -> "isolated"
+  max_gap: 15.0              # A: no vestibule within this -> no side at all
+  # Applied when the states are labelled (scripts/tm_pocket_states.py), not in the
+  # measurement, so changing them costs a re-label and not the CAIUS job.
+  min_margin: 1.0            # A: |gap_extra - gap_intra| below this -> no side, stays Occ.
+                             # Set from the within-protein AUC of the Ca bundle opening
+                             # (which the pocket call never sees) per margin band:
+                             # 0.52 below 0.5 A, 0.56 from 0.5-1, then 0.70 / 0.76 / 0.82
+                             # / 0.94 above. Below 1 A the side is chance; the break is sharp.
+                             # Distance to the vestibule is NOT a useful condition: a pocket
+                             # walled off > 6 A on both sides still gives AUC 0.675 when one
+                             # wall is clearly thinner.
 
 # ── Geometry + pocket, one grade per corner (scripts/tm_consensus.py) ─────
 tm_consensus:
