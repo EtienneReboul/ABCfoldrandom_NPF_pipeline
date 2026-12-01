@@ -109,6 +109,23 @@ tm_occluded_sides:
                              # walled off > 6 A on both sides still gives AUC 0.675 when one
                              # wall is clearly thinner.
 
+# ── Representative conformers (scripts/tm_conformers.py) ─────────────────
+# Within a state, are the models one conformation or several? Clustering finds
+# clusters whether or not they mean anything, so k > 1 has to earn it: all three
+# of min_silhouette, min_cluster_frac and min_runs must hold.
+tm_conformers:
+  max_k: 6                   # most sub-conformations looked for in one state
+  min_silhouette: 0.25       # the split must be separated, not just drawn
+  min_cluster_frac: 0.10     # ... and no cluster may be a handful of outliers
+  min_models_per_cluster: 15
+  min_runs: 5                # distinct (backend, seed) runs per cluster: the guard
+                             # against a single predictor's systematic bias passing
+                             # as a conformational substate
+  min_models: 30             # a state with fewer models is never split
+  var_keep: 0.99             # PCA variance kept; distances in that space are the
+                             # Ca RMSD of the common superposition, so the medoid
+                             # is the true RMSD medoid
+
 # ── Report ───────────────────────────────────────────────────────────────
 report:
   figure_formats: ["svg"]

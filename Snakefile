@@ -26,6 +26,8 @@ OpenFold3, Protenix, RosettaFold3) instead of AF2, for every Arabidopsis NPF:
   6e tm_pocket_descriptors  fpocket -P on the CDD site: hydrophobicity,
                     polarity, alpha-sphere density, lining composition -> report
   6f tm_pocket_summary / tm_state_dag   family view and the labelling DAG
+  7  tm_conformers   THE ENDPOINT: per protein and state, one conformation or
+                    several? the medoid of each, as a structure            -> report
   7  run_stats       timings + storage of every GPU job                -> report
   onsuccess: reports/report.zip
 
@@ -59,6 +61,7 @@ TS = config.get("tm_states") or {}
 TC = config.get("tm_cavity") or {}
 TPK = config.get("tm_pockets") or {}
 TOS = config.get("tm_occluded_sides") or {}
+TCF = config.get("tm_conformers") or {}
 TM = config.get("tm_minimize") or {}
 HPC = config.get("hpc") or {}
 FMTS = ",".join(config["report"]["figure_formats"])
@@ -565,6 +568,50 @@ rule tm_occluded_sides:
 rule tm_occluded_sides_all:
     input:
         [str(RES / p / "tm_pocket_states" / "sides.parquet") for p in PROTEINS],
+
+
+# ═════ 7. the endpoint: representative conformers ══════════════════════════
+# Per protein and sampled state: is it one conformation or several, and what is
+# the medoid of each? Not in `all`: needs tm_pockets (CAIUS).
+rule tm_conformers:
+    input:
+        states=str(RES / "{protein}" / "tm_pocket_states" / "states.parquet"),
+        geometry=str(RES / "{protein}" / "tm_states" / "tm_geometry.parquet"),
+        cdd=pocket_site,
+    output:
+        table=str(RES / "{protein}" / "tm_conformers" / "conformers.parquet"),
+        structures=directory(str(RES / "{protein}" / "tm_conformers" / "structures")),
+        fig=report(str(REP / "tm_conformers" / "{protein}.svg"),
+                   category="6. Representative conformers",
+                   subcategory=lambda wc: SUBCAT[wc.protein],
+                   labels=lambda wc: {**labels(wc), "view": "conformers per state"},
+                   caption="report/captions/tm_conformers.rst"),
+    log:
+        str(LOG / "tm_conformers" / "{protein}.log"),
+    conda:
+        "envs/analysis.yaml"
+    resources:
+        mem_mb=16000,
+        runtime=120,
+    params:
+        model=lambda wc: str(RES / wc.protein / "tm_pca" / "model.npz"),
+        k=TCF.get("max_k", 6), sil=TCF.get("min_silhouette", 0.25),
+        frac=TCF.get("min_cluster_frac", 0.10), nmin=TCF.get("min_models_per_cluster", 15),
+        runs=TCF.get("min_runs", 5), nstate=TCF.get("min_models", 30),
+        dom=TPK.get("backend_dominance", 0.9), var=TCF.get("var_keep", 0.99),
+    shell:
+        """
+        {PY}/tm_conformers.py --states {input.states} --geometry {input.geometry} \
+          --model {params.model} --cdd {input.cdd} --max-k {params.k} --min-silhouette {params.sil} \
+          --min-cluster-frac {params.frac} --min-models-per-cluster {params.nmin} \
+          --min-runs {params.runs} --min-models {params.nstate} --backend-dominance {params.dom} \
+          --var-keep {params.var} --out {output.table} --fig {output.fig} --formats {FMTS} > {log} 2>&1
+        """
+
+
+rule tm_conformers_all:
+    input:
+        [str(RES / p / "tm_conformers" / "conformers.parquet") for p in PROTEINS],
 
 
 rule run_stats:

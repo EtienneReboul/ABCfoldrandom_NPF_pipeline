@@ -1,0 +1,9 @@
+The structures to take forward: for each state of this protein, is it one conformation or several, and which model represents each?
+
+Only **sampled** states are shown (at least ``tm_pocket_states.min_models`` models from ``min_seeds`` distinct runs). Each panel is a PCA of the TM-helix Ca coordinates **within that state**, after superposition on the same mean frame the whole pipeline uses. The global PCs of step 4 are deliberately not used: PC1 is ~79 % of the variance and is the OF <-> IF axis itself, so within one state it carries almost no signal.
+
+Colours are the sub-conformations found by k-means; the black star is each one's **medoid**, written to ``results/<protein>/tm_conformers/structures/<state>/``. Because all models share one frame and PCA is a rotation, Euclidean distance in this space is exactly the Ca RMSD of that superposition, so the medoid is the true RMSD medoid rather than an approximation.
+
+``k = 1`` means the state is a single conformation and gets a single representative. A split is accepted only if the silhouette reaches ``tm_conformers.min_silhouette``, every cluster holds at least ``min_cluster_frac`` of the state's models, and every cluster appears in at least ``min_runs`` distinct (backend, seed) runs. That last condition is the important one: a predictor with a systematic bias produces tight, well-separated clusters that are one backend talking to itself, which is not a conformational substate. A cluster that passes but is still dominated by one backend is exported and flagged ``single_backend`` in ``conformers.parquet`` -- worth looking at, not evidence on its own.
+
+``rmsd_to_members_mean`` in the table is how far the medoid sits from its own cluster, in A: a tight cluster has a small value, and a large one means the "conformation" is a loose cloud whose medoid represents it only nominally.
