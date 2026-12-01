@@ -416,11 +416,11 @@ rule tm_pocket_states:
         model=lambda wc: str(RES / wc.protein / "tm_pca" / "model.npz"),
         ratio=TPK.get("max_vol_ratio", 0.4), nm=TPK.get("min_models", 5), ns=TPK.get("min_seeds", 2),
         dom=TPK.get("backend_dominance", 0.9), n=TPK.get("n_export", 20), per=TPK.get("max_per_run", 2),
-        thin=TOS.get("thin_gap", 2.5), margin=TOS.get("min_margin", 1.0),
+        margin=TOS.get("min_margin", 1.0),
     shell:
         """
         {PY}/tm_pocket_states.py --pockets {input.pockets} --states {input.states} --model {params.model} \
-          --cdd {input.cdd} --sides {input.sides} --thin-gap {params.thin} \
+          --cdd {input.cdd} --sides {input.sides} \
           --min-margin {params.margin} --max-vol-ratio {params.ratio} --min-models {params.nm} --min-seeds {params.ns} \
           --backend-dominance {params.dom} --n-export {params.n} --max-per-run {params.per} --out {output.table} \
           --fig {output.fig} --formats {FMTS} > {log} 2>&1

@@ -89,12 +89,14 @@ tm_occluded_sides:
   cpus: 8
   mem_mb: 24000
   runtime: 240               # minutes
-  thin_gap: 2.5              # A: at or below this the pocket is sealed from an
-                             # open vestibule by one side chain -> a pinched
-                             # OF / IF, not occluded. The gap histogram has its
-                             # mode at 1-2 A and its valley at 2.5-3.0 A (pilot,
-                             # 1110 models / 10 proteins); 2.0-3.0 moves the
-                             # thin fraction from 19 % to 31 %, so report the range.
+  thin_gap: 2.5              # A: ADVISORY ONLY. It sets the `kind` column of
+                             # sides.parquet and nothing acts on it. A thin wall
+                             # used to promote the model back to OF / IF; that was
+                             # dropped on 2026-12-01 because such models sit only
+                             # ~0.6 of the way from a sealed pocket to a genuine
+                             # open one on the Ca bundle opening, and the gap is a
+                             # smooth continuum (0.59 / 0.56 / 0.50 / 0.45 / 0.40 /
+                             # 0.20 / 0.02 for 1-1.5 ... >6 A) with no break to cut at.
   max_gap: 15.0              # A: no vestibule within this -> no side at all
   # Applied when the states are labelled (scripts/tm_pocket_states.py), not in the
   # measurement, so changing them costs a re-label and not the CAIUS job.
