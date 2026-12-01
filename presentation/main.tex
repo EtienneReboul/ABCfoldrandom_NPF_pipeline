@@ -1,0 +1,663 @@
+% Build:  cd presentation && tectonic main.tex
+% (tectonic from the abcfold-npf-presentation conda env)
+% Figures: figures/results/*.png are rasterised from reports/*.svg
+% (rsvg-convert -w 2400 -b white), except corner_sources.png and
+% consensus_wide.png: scripts/summary_figures.py (run from the repo root).
+\documentclass[aspectratio=169]{beamer}
+
+\usetheme{default}
+\usepackage[utf8]{inputenc}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit}
+\usepackage{booktabs}
+\usepackage[round]{natbib}
+\usepackage{bibentry}
+\nobibliography{refs}
+\bibliographystyle{plainnat}
+% centered (horizontally + vertically) multi-line table cell, no array.sty needed
+\newcommand{\cc}[1]{\begin{tabular}[c]{@{}c@{}}#1\end{tabular}}
+\usepackage{graphicx}
+\setbeamerfont{footnote}{size=\tiny}
+\setbeamercolor{footnote}{fg=muted}
+% author-year style footnotes: no number, muted tiny text
+\setbeamertemplate{footnote mark}{}
+\renewcommand{\thefootnote}{}
+\setbeamertemplate{footnote}{%
+  \parindent 0em\noindent\raggedright
+  {\usebeamercolor[fg]{footnote}\insertfootnotetext}\par}
+\graphicspath{{figures/}{figures/logos/}{figures/license/}{figures/background/}{figures/results/}}
+
+% --- Dark palette: navy / warm-white (same as the NanoPulldown deck) -----
+\definecolor{bgdark}{HTML}{05171F}
+\definecolor{fgtext}{HTML}{FDF6E3}
+\definecolor{accent}{HTML}{2AA198}   % structure/links/bullets
+\definecolor{muted}{HTML}{8FA6AD}    % footline / secondary text
+\definecolor{substrate}{HTML}{A29CF2} % "key takeaway" highlight color
+\definecolor{lobeN}{HTML}{268BD2}    % MFS icon: N-domain lobe
+\definecolor{lobeC}{HTML}{CB4B16}    % MFS icon: C-domain lobe
+\definecolor{stOF}{HTML}{E4572E}     % state colours, as in the report
+\definecolor{stOcc}{HTML}{F2A900}
+\definecolor{stIF}{HTML}{4A7BD0}
+
+% MFS cartoon: \mfsicon{x}{y}{tilt}{extra tikz}
+\newcommand{\mfsicon}[4]{%
+  \begin{scope}[shift={(#1,#2)}]
+    \begin{scope}[rotate around={#3:(0,0)}]
+      \filldraw[fill=lobeN, draw=fgtext, line width=0.4pt] (-0.26,0) ellipse (0.27 and 0.58);
+      \node[white, font=\bfseries\tiny] at (-0.26,0) {N};
+    \end{scope}
+    \begin{scope}[rotate around={-#3:(0,0)}]
+      \filldraw[fill=lobeC, draw=fgtext, line width=0.4pt] (0.26,0) ellipse (0.27 and 0.58);
+      \node[white, font=\bfseries\tiny] at (0.26,0) {C};
+    \end{scope}
+    #4
+  \end{scope}%
+}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{background canvas}{bg=bgdark}
+\setbeamercolor{normal text}{fg=fgtext, bg=bgdark}
+\setbeamercolor{structure}{fg=accent}
+\setbeamercolor{title}{fg=fgtext}
+\setbeamercolor{subtitle}{fg=muted}
+\setbeamercolor{author}{fg=muted}
+\setbeamercolor{institute}{fg=muted}
+\setbeamercolor{date}{fg=muted}
+\setbeamercolor{frametitle}{fg=fgtext, bg=bgdark}
+\setbeamercolor{itemize item}{fg=accent}
+\setbeamercolor{itemize subitem}{fg=accent}
+\setbeamercolor{enumerate item}{fg=accent}
+\setbeamertemplate{itemize item}[circle]
+\setbeamertemplate{itemize subitem}[circle]
+\setbeamercolor{section in toc}{fg=fgtext}
+\setbeamercolor{page number in head/foot}{fg=muted}
+\setbeamerfont{frametitle}{series=\bfseries}
+
+% --- header: section progress, no per-slide dots -------------------------
+\setbeamercolor{section in head/foot}{fg=bgdark, bg=accent}
+\setbeamerfont{section in head/foot}{size=\tiny}
+\setbeamertemplate{headline}{%
+  \begin{beamercolorbox}[wd=\paperwidth, ht=2.5ex, dp=0.9ex]{section in head/foot}
+    \usebeamerfont{section in head/foot}\insertsectionnavigationhorizontal{\paperwidth}{}{}
+  \end{beamercolorbox}%
+}
+
+% --- current subsection name, tracked by hand ----------------------------
+\newcommand{\currentsubsectionname}{}
+\newcommand{\emptysubsectionname}{}
+\let\origsubsection\subsection
+\renewcommand{\subsection}[1]{\origsubsection{#1}\gdef\currentsubsectionname{#1}}
+
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip
+  \begin{beamercolorbox}[wd=\paperwidth, sep=0.3cm]{frametitle}
+    \usebeamerfont{frametitle}\insertframetitle\hfill
+    \ifx\currentsubsectionname\emptysubsectionname\else
+      {\normalfont\footnotesize\color{muted}\currentsubsectionname}%
+    \fi
+    \strut
+  \end{beamercolorbox}%
+}
+% --- section-divider frame: big centered section name --------------------
+\newcommand{\sectiondivider}[1]{%
+  {\setbeamertemplate{frametitle}{}%
+  \begin{frame}
+    \vfill
+    \begin{center}
+      {\color{accent}\rule{0.35\textwidth}{0.6pt}}\\[1.1em]
+      {\color{fgtext}\Huge\bfseries #1}\\[1.1em]
+      {\color{accent}\rule{0.35\textwidth}{0.6pt}}
+    \end{center}
+    \vfill
+  \end{frame}}%
+}
+
+\setbeamercolor{footlineright}{fg=muted, bg=bgdark}
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  \hbox{%
+    \begin{beamercolorbox}[wd=\paperwidth, ht=2.6ex, dp=1.2ex, right, rightskip=0.3cm]{footlineright}
+      \usebeamerfont{footline}\tiny CC BY 4.0~\raisebox{-0.15em}{\includegraphics[height=1.4ex]{by-4.0-88x31.pdf}}\hspace{0.4em}\insertframenumber\,/\,\inserttotalframenumber
+    \end{beamercolorbox}%
+  }%
+}
+\makeatletter
+\AtBeginDocument{%
+  \g@addto@macro{\@listi}{\setlength{\itemsep}{0.5em}\setlength{\topsep}{0.5em}}
+  \g@addto@macro{\@listii}{\setlength{\itemsep}{0.5em}\setlength{\topsep}{0.5em}}
+}
+\makeatother
+\setbeamertemplate{sections/subsections in toc}[sections numbered]
+
+% white-boxed figure (report figures have a white background)
+\newcommand{\wfig}[2]{{\setlength{\fboxsep}{2pt}\colorbox{white}{\includegraphics[#1]{#2}}}}
+
+\title{Sampling NPF conformations with five structure predictors}
+\subtitle{CF-random MSA subsampling run through ABCfold for the 53 \textit{Arabidopsis} NPFs}
+\author{Etienne Reboul}
+\institute{Groupe Gibbérellines et adaptation à l'environnement\\
+Institut de Biologie Moléculaire des Plantes (IBMP), Strasbourg}
+\date{\today}
+
+\begin{document}
+
+{\setbeamercolor{blank head}{bg=bgdark}
+\setbeamertemplate{headline}{%
+  \begin{beamercolorbox}[wd=\paperwidth, ht=2.5ex, dp=0.9ex]{blank head}\end{beamercolorbox}%
+}
+\begin{frame}
+  \begin{tikzpicture}[remember picture, overlay]
+    \node[anchor=north] at ([yshift=-0.5cm]current page.north) {
+      \includegraphics[height=0.8cm]{cnrs-white.png}%
+      \hspace{1.4cm}%
+      {\setlength{\fboxsep}{4pt}\colorbox{white}{\includegraphics[height=0.7cm]{ibmp-color.png}}}%
+      \hspace{1.4cm}%
+      \includegraphics[height=0.8cm]{anr-white.png}
+    };
+  \end{tikzpicture}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Outline}
+  \footnotesize
+  \begin{columns}[t]
+    \begin{column}{0.48\textwidth}
+      \tableofcontents[sections={1,2}]
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \tableofcontents[sections={3,4}]
+    \end{column}
+  \end{columns}
+\end{frame}
+}
+
+% ---------------------------------------------------------------------
+\section{Introduction}
+% ---------------------------------------------------------------------
+\gdef\currentsubsectionname{}
+\sectiondivider{Introduction}
+
+\subsection{Background}
+
+\begin{frame}{Nitrate and Peptide Transporters (NPF)}
+  \begin{columns}[c]
+    \begin{column}{0.46\textwidth}
+      \begin{itemize}\small
+        \item Part of the \textbf{Major Facilitator Superfamily (MFS)}:
+          12 transmembrane (TM) helices in two 6-helix bundles (N and C)
+        \item \textbf{53 NPFs} in \textit{Arabidopsis thaliana}, 8 clades
+        \item Substrates: nitrate, dipeptides, glucosinolates,
+          \textbf{gibberellins}, other hormones
+        \item Specific to tissue and substrate
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \centering
+      \wfig{width=0.62\textwidth}{NPF_tissue_distribution.jpg}\\[0.1em]
+      {\fontsize{5pt}{4pt}\selectfont\raggedright Tissue localization and function of characterized NPFs in
+      \textit{A.\ thaliana}. Morales de los Ríos \textit{et al.}, \textit{New Phytologist}, CC
+      BY 4.0. DOI:10.1111/nph.70730\par}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{MFS transport cycle: alternating access}
+  \footnotesize Rocker switch: the N and C bundles rock around the substrate
+  site, so the pocket opens to one side of the membrane at a time.
+
+  \begin{center}
+  \resizebox{0.40\textwidth}{!}{%
+  \begin{tikzpicture}[>=Stealth]
+    \tikzset{arr/.style={<->, thick, draw=accent}}
+    \mfsicon{0}{0}{0}{}
+    \mfsicon{2.0}{1.1}{26}{}
+    \mfsicon{4.1}{1.1}{13}{\fill[substrate] (0,0.2) circle (0.07);}
+    \mfsicon{6.1}{0}{0}{\fill[substrate] (0,0) circle (0.07);}
+    \mfsicon{4.1}{-1.1}{-13}{\fill[substrate] (0,-0.2) circle (0.07);}
+    \mfsicon{2.0}{-1.1}{-26}{}
+    \draw[arr, shorten >=17pt, shorten <=17pt] (0,0) -- (2.0,1.1);
+    \draw[arr, shorten >=17pt, shorten <=17pt] (2.0,1.1) -- (4.1,1.1);
+    \draw[arr, shorten >=17pt, shorten <=17pt] (4.1,1.1) -- (6.1,0);
+    \draw[arr, shorten >=17pt, shorten <=17pt] (6.1,0) -- (4.1,-1.1);
+    \draw[arr, shorten >=17pt, shorten <=17pt] (4.1,-1.1) -- (2.0,-1.1);
+    \draw[arr, shorten >=17pt, shorten <=17pt] (2.0,-1.1) -- (0,0);
+    \node[fgtext, font=\tiny, align=center] at (0,0.85) {occluded\\(empty)};
+    \node[fgtext, font=\tiny, align=center] at (2.0,1.9) {outward-\\open};
+    \node[fgtext, font=\tiny, align=center] at (4.1,1.9) {outward-\\occluded};
+    \node[fgtext, font=\tiny, align=center] at (6.1,0.85) {occluded\\(loaded)};
+    \node[fgtext, font=\tiny, align=center] at (4.1,-1.9) {inward-\\occluded};
+    \node[fgtext, font=\tiny, align=center] at (2.0,-1.9) {inward-\\open};
+  \end{tikzpicture}%
+  }
+  \end{center}
+
+  \centering\footnotesize
+  This work reads three of them from the models:
+  \textcolor{stOF}{\textbf{outward-open (OF)}},
+  \textcolor{stOcc}{\textbf{occluded (Occ)}},
+  \textcolor{stIF}{\textbf{inward-open (IF)}}
+
+  {\fontsize{5pt}{4pt}\selectfont\color{muted} Redrawn after Fig.~8a, CC BY-NC-ND 4.0 \citep{drew2021}\footnote{\bibentry{drew2021}}\par}
+\end{frame}
+
+\begin{frame}{What is experimentally known}
+  \begin{columns}[c]
+    \begin{column}{0.55\textwidth}
+      \begin{itemize}
+        \item Only \textbf{2 NPFs} have experimental structures:
+          \begin{itemize}
+            \item NPF6.3 / NRT1.1 (4OH3, 5A2N, 5A2O), inward-facing
+            \item NPF2.10 / GTR1 (9UI1, 9UI6, 9UIF, 9UIT)
+          \end{itemize}
+        \item The other 51: \textbf{no structure}, and no experimental state
+        \item A single predicted model shows \textbf{one} state, and we cannot tell which one
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \centering
+      \includegraphics[width=0.7\textwidth]{4OH3-crop.png}\\[0.3em]
+      {\fontsize{5pt}{4pt}\selectfont NPF6.3, PDB 4OH3, X-ray, 3.25~\AA\
+      \citep{sun2014}\par}
+    \end{column}
+  \end{columns}
+  \footnotetext{\bibentry{sun2014}}
+\end{frame}
+
+\subsection{Problem statement}
+
+\begin{frame}{One predictor, one conformation}
+  \begin{itemize}
+    \item Earlier runs on the same 53 NPFs:
+      \begin{itemize}
+        \item \textbf{ABCfold, full MSA, 6 backends}: pooling backends
+          already gave more states than any one backend alone
+        \item \textbf{CF-random with AF2}: shallow random MSAs move AF2 between
+          states, but AF2 alone does not reach all of them
+      \end{itemize}
+    \item \textbf{CF-random}\footnote{\bibentry{lee2025}} \citep{lee2025}:
+      predict from the full MSA \emph{and} from randomly subsampled
+      \textbf{shallow MSAs}; less coevolution signal lets the model leave its
+      preferred state
+    \item[$\Rightarrow$] \textcolor{substrate}{\textbf{Combine both: CF-random's
+      MSA depths $\times$ every open-weight backend}}
+  \end{itemize}
+\end{frame}
+
+\subsection{Goal}
+\begin{frame}{Goal}
+  \begin{itemize}
+    \item \textbf{Primary goal}: for each of the 53 NPFs, find OF, Occ and IF
+      models, and say how much we trust each call
+    \item \textbf{Technical goals}:
+      \begin{itemize}
+        \item Snakemake pipeline, from the MSA to a report, on the
+          \textbf{CAIUS} cluster (Unistra)
+        \item Keep every model (212\,000) in a store small enough to analyse
+          on a laptop
+        \item State calls that do \textbf{not} depend on a known structure,
+          checked by an independent method
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\section{Pipeline}
+% ---------------------------------------------------------------------
+\gdef\currentsubsectionname{}
+\sectiondivider{Pipeline}
+
+\subsection{Pipeline overview}
+\begin{frame}{}
+  \centering
+  \begin{tikzpicture}[
+      every node/.style={text=fgtext},
+      stage/.style={draw=accent, thick, rounded corners, minimum width=11cm, minimum height=1.05cm,
+                     align=center, font=\footnotesize, inner sep=3pt},
+      arr/.style={-{Stealth[length=2.5mm]}, thick, draw=accent}
+    ]
+    \node[stage, fill=blue!25!bgdark] (pre)  {\textbf{Stage 1 : Inputs} (Mac)\\
+      MSA + DeepTMHMM topology (from the CF-random run) $\to$ 424 fold inputs $\to$ CDD pocket residues};
+    \node[stage, fill=orange!25!bgdark, below=0.9cm of pre] (fold) {\textbf{Stage 2 : Folding} (CAIUS, SLURM, GPU)\\
+      ABCfold: 2\,120 jobs $\to$ packed into a Parquet store inside each job};
+    \node[stage, fill=green!25!bgdark, below=0.9cm of fold] (post) {\textbf{Stage 3 : Analysis \& report}\\
+      TM-helix PCA $\to$ OF / Occ / IF corners $\to$ OpenMM $\to$ pyKVFinder pocket $\to$ consensus};
+    \draw[arr] (pre) -- node[right, font=\tiny, text=muted] {rsync} (fold);
+    \draw[arr] (fold) -- (post);
+  \end{tikzpicture}
+
+  \vspace{0.5em}
+  {\footnotesize\textcolor{substrate}{\textbf{One Snakefile; the output is one \texttt{reports/report.zip}.}}}\par
+\end{frame}
+
+\subsection{Sampling}
+\begin{frame}{Sampling design}
+  \begin{columns}[c]
+    \begin{column}{0.45\textwidth}
+      \centering
+      \renewcommand{\arraystretch}{1.2}
+      \begin{tabular}{@{}lr@{}}
+        \toprule
+        NPFs & 53 \\
+        MSA depths & $\times$ 8 \\
+        backends & $\times$ 5 \\
+        seeds & $\times$ 20 \\
+        samples per seed & $\times$ 5 \\
+        \midrule
+        \textbf{models} & \textbf{212\,000} \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.53\textwidth}
+      \begin{itemize}\scriptsize
+        \item \textbf{Depths}: the full MSA, plus CF-random's 1:2, 2:4, \dots, 64:128
+        \item Depth $m{:}e$ = the query + $m+e$ sequences \textbf{drawn at random}
+          from the full MSA (3 to 192): these backends have no AF2-style
+          \texttt{max\_seq:max\_extra\_seq}
+        \item The \textbf{same subsample and seeds} go to every backend, so
+          backends differ only by the predictor
+        \item No templates (they would pull every depth back to the known structure); 10 recycles
+        \item Draws keyed on (seed, protein, depth): a rerun gives the same inputs
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Five open-weight backends, one wrapper}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \setlength{\itemsep}{0.6em}
+        \item Boltz-2\\
+          {\fontsize{6pt}{7pt}\selectfont\color{muted}Passaro \textit{et al.}, \textit{bioRxiv} 2025}
+        \item Chai-1\\
+          {\fontsize{6pt}{7pt}\selectfont\color{muted}Chai Discovery team, \textit{bioRxiv} 2024}
+        \item OpenFold3\\
+          {\fontsize{6pt}{7pt}\selectfont\color{muted}OpenFold Consortium, 2025}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \setlength{\itemsep}{0.6em}
+        \item Protenix\\
+          {\fontsize{6pt}{7pt}\selectfont\color{muted}ByteDance AI4Science, \textit{bioRxiv} 2025}
+        \item RosettaFold3\\
+          {\fontsize{6pt}{7pt}\selectfont\color{muted}Baker/DiMaio Lab (IPD), 2025}
+        \item \textcolor{muted}{AlphaFold3: left out (weights terms of use)}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{0.8em}
+  \centering\small
+  All run through \textbf{ABCfold 1.1.6}\footnote{\bibentry{elliott2025}} \citep{elliott2025}:
+  one input file, one environment per backend, built automatically
+\end{frame}
+
+\subsection{Folding on CAIUS}
+\begin{frame}{Running 2\,120 GPU jobs on a shared cluster}
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}\scriptsize
+        \item \textbf{Any GPU} accepted on the first attempt (P100 to H200,
+          10 card types used); retries go to Ampere or newer only
+        \item Each job \textbf{checks its GPU} before folding (real CUDA op,
+          compute capability, card not already busy) and samples
+          \texttt{nvidia-smi} every 30~s
+        \item Only Boltz-2 runs below Ampere: the others are sent to
+          sm\_80+ cards from attempt 1
+        \item Fixes for concurrency: a private micromamba cache and config
+          file per job
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \renewcommand{\arraystretch}{1.15}
+      {\scriptsize
+      \begin{tabular}{@{}lrr@{}}
+        \toprule
+        backend & GPU-h & median min/job \\
+        \midrule
+        Boltz-2 & 532 & 41 \\
+        Chai-1 & 447 & 55 \\
+        Protenix & 223 & 27 \\
+        RF3 & 140 & 18 \\
+        OpenFold3 & 64 & 8 \\
+        \midrule
+        \textbf{total} & \textbf{1\,406} & \\
+        \bottomrule
+      \end{tabular}}\\[0.6em]
+      {\scriptsize 1\,526 / 2\,120 jobs on H200; 61 flagged as mostly idle}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\subsection{Storage}
+\begin{frame}{From 3.3 TB to 21 GB}
+  \centering
+  \wfig{height=0.42\textheight,width=0.97\textwidth,keepaspectratio}{run_stats_run_stats.png}\\[0.1em]
+  {\tiny\color{muted} Every job: wall time vs protein length; KB per model, ABCfold output vs model store; jobs per GPU type}
+
+  \vspace{0.4em}
+  \begin{itemize}\scriptsize
+    \item Each job packs ABCfold's output into 3 Parquet files (coordinates to 0.001~\AA,
+      per-atom pLDDT, PAE at 0.25~\AA), \textbf{checks} them against the originals,
+      then deletes the originals
+    \item[$\Rightarrow$] \textcolor{substrate}{\textbf{$\sim$160$\times$ smaller; any model can be written back as mmCIF / PDB}}
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\section{Results}
+% ---------------------------------------------------------------------
+\gdef\currentsubsectionname{}
+\sectiondivider{Results}
+
+\subsection{One protein: NPF2.10}
+\begin{frame}{Confidence vs MSA depth}
+  \centering
+  \wfig{height=0.50\textheight,width=0.95\textwidth,keepaspectratio}{confidence_NPF2.10_Q944G5.png}\\[0.1em]
+  {\tiny\color{muted} NPF2.10 (GTR1), 4\,000 models: TM-helix pLDDT and pTM per backend and depth}
+
+  \vspace{0.3em}
+  \begin{itemize}\scriptsize
+    \item Most backends stay confident down to the shallowest MSAs (TM pLDDT $>$ 80)
+    \item OpenFold3 collapses at 1:2 (pLDDT $\sim$60): such models are left out of the PCA fit (TM pLDDT $<$ 70)
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{TM-helix PCA: one shared space for all models}
+  \begin{columns}[c]
+    \begin{column}{0.55\textwidth}
+      \centering
+      \wfig{height=0.72\textheight,width=\linewidth,keepaspectratio}{tm_pca_NPF2.10_Q944G5.png}\\[0.1em]
+      {\tiny\color{muted} NPF2.10: PC1--PC2 of the TM-helix C$\alpha$, by GMM state, depth, backend, pLDDT}
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \begin{itemize}\scriptsize
+        \item Superpose the C$\alpha$ of the \textbf{12 TM helices} (DeepTMHMM) onto
+          their mean, then PCA over every model of the protein
+        \item PC1 (89\,\%) separates two open arms; the tip of the V comes
+          mostly from \textbf{RF3 at depth 1:2}
+        \item A GMM splits the dense arms and \textbf{misses the sparse tip}
+        \item[$\Rightarrow$] \textcolor{substrate}{\textbf{read the states from the
+          extremities of the cloud, not from its density}}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{OF / Occ / IF from the extremities}
+  \begin{columns}[c]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \wfig{width=\linewidth}{tm_states_NPF2.10_Q944G5.png}\\[0.1em]
+      {\tiny\color{muted} Left: weight to each corner. Right: bundle openings on each side of the membrane}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{itemize}\scriptsize
+        \item \textbf{Corners} = the largest triangle on the hull of the cloud
+          (sparse outliers trimmed)
+        \item \textbf{Occ} = the corner on the path between the two others
+        \item \textbf{OF vs IF}: which end is more open outside than inside
+          (N- vs C-bundle distance per leaflet); no gate residues needed
+        \item Each model gets a weight $\alpha$ to each corner; 20 models per
+          state with $\alpha \geq 0.8$ are exported
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{An independent check: the substrate pocket}
+  \centering
+  \wfig{height=0.36\textheight,width=0.97\textwidth,keepaspectratio}{tm_cavity_NPF2.10_Q944G5.png}\\[0.1em]
+  {\tiny\color{muted} NPF2.10: pyKVFinder pocket openings of the 20 exported models per state (red up = outside, blue down = inside, $\bullet$ = occluded, $\times$ = no pocket)}
+
+  \vspace{0.3em}
+  \begin{itemize}\scriptsize
+    \item \textbf{pyKVFinder}\footnote{\bibentry{guerra2021}} \citep{guerra2021} on raw and OpenMM-minimized models; pocket = the cavity lined by
+      the \textbf{CDD substrate-site residues}
+    \item Where does the pocket open to the bulk? It uses atoms, not the PCA, so it can disagree
+    \item NPF2.10: 20/20 OF, 17/20 Occ, 17/20 IF agree with the PCA state
+  \end{itemize}
+\end{frame}
+
+\subsection{The whole family}
+\begin{frame}{39 / 53 proteins resolved}
+  \begin{columns}[c]
+    \begin{column}{0.56\textwidth}
+      \centering
+      \wfig{height=0.74\textheight,width=0.95\linewidth,keepaspectratio}{tm_states_family_overview.png}\\[0.1em]
+      {\tiny\color{muted} All 53 NPFs, PC1--PC2 coloured by corner weights; red frame = unresolved}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{itemize}\scriptsize
+        \item \textbf{39 resolved}: V or $\lambda$ shapes, three clear corners
+        \item \textbf{14 unresolved}: the call fails one of its checks
+          \begin{itemize}\scriptsize
+            \item OF and IF ends barely differ ($<$ 5~\AA)
+            \item no clear tip, or a near-linear cloud
+            \item occluded corner not the tightest
+          \end{itemize}
+        \item Unresolved includes \textbf{NPF6.3}, one of the two NPFs with a
+          crystal structure
+        \item[$\Rightarrow$] the pipeline says when it cannot call the states;
+          those shapes are worth reading by eye
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Each backend has a preferred state}
+  \centering
+  \wfig{height=0.50\textheight,width=0.88\textwidth,keepaspectratio}{corner_sources.png}\\[0.1em]
+  {\tiny\color{muted} Models within reach of a corner ($\alpha \geq 0.8$) in the 39 resolved proteins, share by backend (left) and MSA depth (right) per state}
+
+  \vspace{0.2em}
+  \begin{itemize}\scriptsize
+    \item \textbf{Occ}: 81\,\% from Boltz-2 + RF3; \textbf{IF}: 88\,\% from Chai-1 + OpenFold3; Protenix and RF3 almost never give IF
+    \item The shallowest MSA (1:2) gives 23\,\% of the Occ models; the full MSA leans to IF
+    \item[$\Rightarrow$] \textcolor{substrate}{\textbf{No single backend covers all three states: the backends matter more than the depth}}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Geometry vs pocket: one grade per corner}
+  \centering
+  \wfig{width=\textwidth}{consensus_wide.png}\\[0.1em]
+  {\tiny\color{muted} Grade per protein and corner; label = state the pocket proposes instead; * = unresolved}
+
+  \vspace{0.3em}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}\scriptsize
+        \item Resolved proteins: \textbf{100 / 117} corners confirmed, 4 conflicts
+        \item Model-level agreement \textbf{85\,\%} vs 31\,\% expected by chance
+          (unresolved: 43\,\% vs 29\,\%)
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\scriptsize
+        \item 13 / 15 conflicts: an \textbf{Occ corner whose pocket opens outside},
+          mostly in clades \textbf{NPF4, 6, 7}
+        \item[$\Rightarrow$] the Occ corner of these clades may really be
+          outward-occluded or partly open
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\section{Conclusion \& perspective}
+% ---------------------------------------------------------------------
+\gdef\currentsubsectionname{}
+\sectiondivider{Conclusion \& perspective}
+
+\subsection{Conclusion}
+\begin{frame}{Conclusion}
+  \begin{itemize}
+    \item \textbf{212\,000 models} of the 53 NPFs (5 backends $\times$ 8 MSA
+      depths), 1\,406 GPU-hours on CAIUS, kept in \textbf{21 GB}
+    \item OF / Occ / IF read from the \textbf{extremities} of the TM-helix PCA, with no
+      reference structure: \textbf{39 / 53} proteins resolved
+    \item An independent pocket test confirms \textbf{100 / 117} corners of
+      the resolved proteins
+    \item Backends are complementary: Occ comes from Boltz-2 / RF3, IF from Chai-1 / OpenFold3
+    \item For each protein and state: 20 models, raw and minimized, ready for ChimeraX, docking or MD
+  \end{itemize}
+\end{frame}
+
+\subsection{Perspective}
+\begin{frame}{Perspective}
+  \begin{itemize}
+    \item \textbf{Pocket descriptors} (fpocket, in progress) per state: volume,
+      hydrophobicity, lining residues
+    \item Compare pocket features of \textbf{GA importers vs other NPFs}, per state
+    \item Look at the 14 unresolved proteins and the NPF4/6/7 Occ conflicts by eye
+    \item Check the calls against the NPF6.3 and NPF2.10 experimental structures
+    \item Use the exported state models as starting points for docking and MD
+  \end{itemize}
+\end{frame}
+
+\gdef\currentsubsectionname{}
+\begin{frame}{Thank you for your attention}
+  \tiny
+  \begin{columns}[T]
+    \begin{column}{0.30\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{team_dinner.jpg}
+    \end{column}
+    \begin{column}{0.30\textwidth}
+      {\scriptsize\color{accent}\textbf{Team members}}\\[0.4em]
+      Patrick ACHARD\\
+      Jean-Michel DAVIÈRE\\
+      Lali ACHARD\\
+      Olivia LEDIEU\\
+      Hans RIOS\\
+      Antoine DAVID\\
+      Étienne REBOUL
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      {\scriptsize\color{accent}\textbf{IBMP bioinformatic facility}}\\[0.4em]
+      Valérie COGNAT\\
+      David PFIEGER\\
+      Stéfanie GRAINDORGE\\[1.2em]
+      {\scriptsize\color{accent}\textbf{Computing}}\\[0.4em]
+      CAIUS cluster, Université de Strasbourg
+    \end{column}
+  \end{columns}
+  \vspace{1.2em}
+  \begin{center}
+    \includegraphics[height=0.7cm]{cnrs-white.png}\hspace{1.2em}%
+    {\setlength{\fboxsep}{3pt}\colorbox{white}{\includegraphics[height=0.5cm]{ibmp-color.png}}}\hspace{1.2em}%
+    {\setlength{\fboxsep}{3pt}\colorbox{white}{\includegraphics[height=0.5cm]{unistra.png}}}\hspace{1.2em}%
+    \includegraphics[height=0.7cm]{anr-white.png}
+  \end{center}
+\end{frame}
+
+\begin{frame}
+  \centering
+  \Huge Questions?
+\end{frame}
+
+% register citations for \citep (and run bibtex) without printing a reference list
+\setbox0\vbox{\bibliography{refs}}
+
+\end{document}
