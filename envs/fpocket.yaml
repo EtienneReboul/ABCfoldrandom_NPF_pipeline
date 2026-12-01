@@ -1,4 +1,14 @@
 name: abcfoldrandom-npf-fpocket
-channels: [conda-forge, bioconda]
+# fpocket 4.x + the analysis stack: scripts/tm_pocket_descriptors.py runs
+# `fpocket -P` per model and writes the table/figure in the same process.
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
 dependencies:
-  - fpocket
+  - python=3.11
+  - fpocket>=4.0
+  - numpy>=1.26
+  - pandas>=2.0
+  - pyarrow>=15.0
+  - matplotlib>=3.8

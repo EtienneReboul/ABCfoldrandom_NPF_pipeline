@@ -18,6 +18,14 @@ OpenFold3, Protenix, RosettaFold3) instead of AF2, for every Arabidopsis NPF:
   6  tm_cavity       pyKVFinder substrate pocket of those models, raw and
                     minimized: open outside / inside / occluded vs the PCA state -> report
   6c tm_consensus    geometry + pocket, one grade per PCA corner      -> report
+     Pocket-first branch (not in `all`: tm_pockets is a CAIUS job)
+  6p tm_pockets      pyKVFinder pocket of EVERY fitted model, not just the
+                     exported ones (~9 CPU-h per protein)
+  6q tm_pocket_states  OF / Occ / IF from the pocket itself (opening side),
+                     not from the PCA geometry; 20 models per state   -> report
+  6r tm_pocket_minimize   OpenMM minimization of those (scripts/tm_minimize.py)
+  6s tm_pocket_descriptors  fpocket -P on the CDD site: hydrophobicity,
+                     polarity, alpha-sphere density, lining composition -> report
   7  run_stats       timings + storage of every GPU job                -> report
   onsuccess: reports/report.zip
 
@@ -566,6 +574,70 @@ rule tm_pocket_states:
 rule tm_pocket_states_all:
     input:
         [str(RES / p / "tm_pocket_states" / "states.parquet") for p in PROTEINS],
+
+
+# OpenMM minimization of the pocket-first exports (same script as step 5b, on
+# tm_pocket_states/structures): fpocket descriptors need relaxed side chains.
+# ~4 s/model on the Mac GPU, ~3.5 h for all 53. Not in `all`: needs tm_pockets.
+rule tm_pocket_minimize:
+    input:
+        states=str(RES / "{protein}" / "tm_pocket_states" / "states.parquet"),
+        structures=str(RES / "{protein}" / "tm_pocket_states" / "structures"),
+    output:
+        table=str(RES / "{protein}" / "tm_pocket_states" / "minimize.parquet"),
+        structures=directory(str(RES / "{protein}" / "tm_pocket_states" / "minimized")),
+    log:
+        str(LOG / "tm_pocket_minimize" / "{protein}.log"),
+    conda:
+        "envs/minimize.yaml"
+    resources:
+        runtime=180,
+        **MIN_RES,
+    params:
+        plat=",".join(TM.get("platforms", ["CUDA", "OpenCL"])), steps=TM.get("max_steps", 2000),
+        probe=TM.get("probe_steps", 200), pre=TM.get("pre_relax_steps", 500), budget=TM.get("max_minutes", 15),
+    shell:
+        """
+        {PY}/tm_minimize.py --states {input.states} --platforms {params.plat} --max-steps {params.steps} \
+          --probe-steps {params.probe} --pre-steps {params.pre} --max-minutes {params.budget} \
+          --out {output.table} > {log} 2>&1
+        """
+
+
+rule tm_pocket_minimize_all:
+    input:
+        [str(RES / p / "tm_pocket_states" / "minimize.parquet") for p in PROTEINS],
+
+
+# Physico-chemical descriptors of the pocket (fpocket -P on the CDD site, on the
+# minimized models): what pyKVFinder does not give. Not in `all`: needs tm_pockets.
+rule tm_pocket_descriptors:
+    input:
+        states=str(RES / "{protein}" / "tm_pocket_states" / "states.parquet"),
+        structures=str(RES / "{protein}" / "tm_pocket_states" / "minimized"),
+        cdd=pocket_site,
+    output:
+        table=str(RES / "{protein}" / "tm_pocket_states" / "descriptors.parquet"),
+        fig=str(REP / "tm_pocket_descriptors" / "{protein}.svg"),
+    log:
+        str(LOG / "tm_pocket_descriptors" / "{protein}.log"),
+    conda:
+        "envs/fpocket.yaml"
+    threads: 4
+    resources:
+        mem_mb=4000,
+        runtime=60,
+    shell:
+        """
+        {PY}/tm_pocket_descriptors.py --states {input.states} --structures {input.structures} \
+          --cdd {input.cdd} --threads {threads} --out {output.table} --fig {output.fig} \
+          --formats {FMTS} > {log} 2>&1
+        """
+
+
+rule tm_pocket_descriptors_all:
+    input:
+        [str(RES / p / "tm_pocket_states" / "descriptors.parquet") for p in PROTEINS],
 
 
 # Geometry (step 5) + pocket (step 6): one grade per corner.
