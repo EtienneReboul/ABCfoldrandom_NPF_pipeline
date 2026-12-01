@@ -40,7 +40,15 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+# the states come from the table's `exported` paths, not from a constant: the
+# pocket-first branch splits Occ into Occ-OF / Occ-IF (scripts/tm_pocket_states.py)
 STATES = ["OF", "Occ", "IF"]
+
+
+def exported_states(st):
+    """State directory names in `exported` (<state>/<link>), in STATES order first."""
+    seen = list(dict.fromkeys(x.split("/")[0] for x in st["exported"] if x))
+    return [s for s in STATES if s in seen] + [s for s in seen if s not in STATES]
 
 
 def opencl_gpu_index(platform) -> int | None:
@@ -224,7 +232,8 @@ def main() -> int:
         st = st.head(a.limit)
     src = a.states.parent / "structures"
     mdir = a.out.parent / "minimized"
-    for d in [mdir / "pool", *(mdir / s for s in STATES)]:
+    states = exported_states(st)
+    for d in [mdir / "pool", *(mdir / s for s in states)]:
         d.mkdir(parents=True, exist_ok=True)
         for f in d.iterdir():
             f.unlink()
@@ -251,15 +260,15 @@ def main() -> int:
     out.to_parquet(a.out, index=False)
 
     # ChimeraX scripts, as structures/ (same colours), only the models that minimized
-    cols = {"OF": "#d62728", "Occ": "#f0a30a", "IF": "#2457c5"}
+    cols = {"OF": "#d62728", "Occ": "#f0a30a", "Occ-OF": "#f0a30a", "Occ-IF": "#17a398", "IF": "#2457c5"}
     cxc = [f"# {st['protein'].iloc[0]}: minimized exported models (OpenMM amber14 + GBn2), mean TM frame", "close"]
     n = 0
-    for s in STATES:
+    for s in states:
         names = sorted(p.name for p in (mdir / s).iterdir() if p.is_symlink())
         if not names:
             continue
         cxc += [f"open {s}/{x} name {s}_{x[:2]}" for x in names]
-        cxc.append(f"color #{n + 1}-{n + len(names)} {cols[s]}")
+        cxc.append(f"color #{n + 1}-{n + len(names)} {cols.get(s, '#888888')}")
         n += len(names)
     side = src / "view.cxc"
     tail = [ln for ln in side.read_text().splitlines() if ln.startswith(("show :", "style", "color byhetero", "# cd"))]

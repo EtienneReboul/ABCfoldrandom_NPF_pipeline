@@ -154,12 +154,11 @@ def one(job):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--states", type=Path, required=True, help="tm_pocket_states/states.parquet")
+    ap.add_argument("--pockets", type=Path, required=True, help="tm_pockets/pockets.parquet")
     ap.add_argument("--tm-states", type=Path, required=True, help="tm_states.parquet (store paths)")
     ap.add_argument("--model", type=Path, required=True, help="tm_pca/model.npz")
     ap.add_argument("--topology", type=Path, required=True)
     ap.add_argument("--cdd", type=Path, required=True)
-    ap.add_argument("--states-keep", nargs="+", default=["Occ", "occluded-large"])
     ap.add_argument("--sample", type=int, default=0, help="test: this many models, spread over the arch")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--volume-cutoff", type=float, default=100.0)
@@ -176,8 +175,11 @@ def main() -> int:
     feats = [f for f in json.loads(a.cdd.read_text())["features"] if "pocket" in (f["description"] or "")]
     if not feats:
         raise SystemExit(f"{a.cdd}: no CDD pocket feature (this analysis needs the site)")
-    d = pd.read_parquet(a.states)
-    d = d[d["pocket_state"].isin(a.states_keep)].reset_index(drop=True)
+    # the occluded models, straight from the pocket call: this is exactly the set
+    # tm_pocket_states would label Occ + occluded-large, but taking it from
+    # pockets.parquet keeps this step upstream of the states (no dependency cycle)
+    d = pd.read_parquet(a.pockets)
+    d = d[d["call"] == "occluded"].reset_index(drop=True)
     store = pd.read_parquet(a.tm_states).set_index(["depth", "model_id"])["store"]
     d["store"] = [store.loc[(x, y)] for x, y in zip(d["depth"], d["model_id"])]
     if a.sample and len(d) > a.sample:        # spread over PC1 so both arms and the apex are in

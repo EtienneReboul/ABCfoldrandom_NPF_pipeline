@@ -548,6 +548,7 @@ rule tm_pocket_states:
     input:
         pockets=str(RES / "{protein}" / "tm_pockets" / "pockets.parquet"),
         states=str(RES / "{protein}" / "tm_states" / "tm_states.parquet"),
+        sides=str(RES / "{protein}" / "tm_pocket_states" / "sides.parquet"),
         cdd=pocket_site,
     output:
         table=str(RES / "{protein}" / "tm_pocket_states" / "states.parquet"),
@@ -570,7 +571,7 @@ rule tm_pocket_states:
     shell:
         """
         {PY}/tm_pocket_states.py --pockets {input.pockets} --states {input.states} --model {params.model} \
-          --cdd {input.cdd} --max-vol-ratio {params.ratio} --min-models {params.nm} --min-seeds {params.ns} \
+          --cdd {input.cdd} --sides {input.sides} --max-vol-ratio {params.ratio} --min-models {params.nm} --min-seeds {params.ns} \
           --backend-dominance {params.dom} --n-export {params.n} --max-per-run {params.per} --out {output.table} \
           --fig {output.fig} --formats {FMTS} > {log} 2>&1
         """
@@ -681,7 +682,7 @@ rule tm_pocket_descriptors_all:
 # models only (~10 % of them): one SLURM job per protein. Needs tm_pockets.
 rule tm_occluded_sides:
     input:
-        states=str(RES / "{protein}" / "tm_pocket_states" / "states.parquet"),
+        pockets=str(RES / "{protein}" / "tm_pockets" / "pockets.parquet"),
         tm_states=str(RES / "{protein}" / "tm_states" / "tm_states.parquet"),
         topology=str(INP / "{protein}" / "topology.json"),
         cdd=pocket_site,
@@ -703,7 +704,7 @@ rule tm_occluded_sides:
     shell:
         """
         OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 KMP_WARNINGS=0 {PY}/tm_occluded_sides.py \
-          --states {input.states} --tm-states {input.tm_states} --model {params.model} \
+          --pockets {input.pockets} --tm-states {input.tm_states} --model {params.model} \
           --topology {input.topology} --cdd {input.cdd} --volume-cutoff {params.vol} \
           --probe-out {params.po} --min-area {params.area} --side-z {params.z} \
           --thin-gap {params.thin} --max-gap {params.maxg} --threads {threads} \

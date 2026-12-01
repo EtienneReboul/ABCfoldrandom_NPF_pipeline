@@ -51,8 +51,9 @@ import pandas as pd  # noqa: E402
 
 from common import save_fig  # noqa: E402
 
-STATES = ["OF", "Occ", "IF"]
-STATE_COLORS = {"OF": "#d62728", "Occ": "#f0a30a", "IF": "#2457c5"}
+STATES = ["OF", "Occ-OF", "Occ-IF", "IF"]
+STATE_COLORS = {"OF": "#d62728", "Occ-OF": "#f0a30a", "Occ-IF": "#17a398", "IF": "#2457c5",
+                "Occ": "#c7a76c"}
 
 # what the figure shows, and the short names used in the parquet
 PANELS = [("volume", "fpocket volume (A^3)"), ("as_density", "alpha-sphere density"),
@@ -153,12 +154,13 @@ def main() -> int:
     n = len(PANELS)
     fig, axes = plt.subplots(2, (n + 1) // 2, figsize=(3.1 * ((n + 1) // 2), 6.4))
     order = [s for s in STATES if (g["pocket_state"] == s).any()]
+    order += sorted(set(g["pocket_state"].dropna()) - set(STATES))   # e.g. plain Occ (isolated)
     for ax, (col, lab) in zip(axes.ravel(), PANELS):
         vals = [g.loc[g["pocket_state"] == s, col].dropna().values for s in order]
         if any(len(v) for v in vals):
             bp = ax.boxplot(vals, patch_artist=True, widths=0.6, showfliers=False)
             for patch, s in zip(bp["boxes"], order):
-                patch.set_facecolor(STATE_COLORS[s])
+                patch.set_facecolor(STATE_COLORS.get(s, "#999999"))
                 patch.set_alpha(0.65)
             for med in bp["medians"]:
                 med.set_color("black")
