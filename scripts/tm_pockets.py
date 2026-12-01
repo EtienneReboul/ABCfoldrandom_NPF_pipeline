@@ -31,8 +31,8 @@ import pyKVFinder
 import tm_cavity
 from abcstore import Store
 
-CARRY = ["protein", "depth", "backend", "seed", "sample", "model_id", "tm_plddt", "PC1", "PC2", "alpha_OF",
-         "alpha_Occ", "alpha_IF", "state", "extra_bundle", "extra_gates", "intra_bundle", "intra_gates"]
+CARRY = ["protein", "depth", "backend", "seed", "sample", "model_id", "tm_plddt", "PC1", "PC2",
+         "extra_bundle", "extra_gates", "intra_bundle", "intra_gates"]
 
 
 def kabsch(P, Q):   # tm_states.kabsch (that module needs scipy + gemmi)
@@ -99,7 +99,7 @@ def one(job):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--states", type=Path, required=True)
+    ap.add_argument("--states", type=Path, required=True, help="tm_geometry.parquet")
     ap.add_argument("--model", type=Path, required=True, help="tm_pca/model.npz")
     ap.add_argument("--topology", type=Path, required=True)
     ap.add_argument("--cdd", type=Path, required=True)
@@ -116,7 +116,8 @@ def main() -> int:
 
     topo = json.loads(a.topology.read_text())
     feats = [f for f in json.loads(a.cdd.read_text())["features"] if "pocket" in (f["description"] or "")]
-    df = pd.read_parquet(a.states).dropna(subset=["alpha_Occ"]).reset_index(drop=True)
+    df = pd.read_parquet(a.states)
+    df = df[df["fitted"].to_numpy()].reset_index(drop=True)      # was: dropna on the alpha weights
     if a.only:
         df = df.merge(pd.read_parquet(a.only)[["model_id", "depth"]].drop_duplicates(), on=["model_id", "depth"])
     df = df.sort_values(["store", "model_id"]).reset_index(drop=True)

@@ -42,20 +42,9 @@ tm_pca:
   n_states: 3
   min_tm_plddt: 70
 
-# ── OF / Occ / IF from the PCA extremities (scripts/tm_states.py) ─────────
-# Corners of the V / lambda drawn by the fitted models in PC1-PC2, not a
-# density clustering (GMM / HDBSCAN split the dense arms and miss the tip).
-tm_states:
-  mass_frac: 0.005           # trim: a model needs >= this fraction of the models (min 15) ...
-  radius_frac: 0.05          # ... within this fraction of the cloud diameter
-  n_export: 20               # models written per state (spread over its alpha range) ...
-  alpha_floor: 0.8           # ... among members with alpha >= this: drops the half-way arm models
-  max_betweenness: 0.5       # QC: occluded tip excess / next corner's (small = clear tip)
-  min_flatness: 0.1          # QC: 2 x triangle area / longest side^2 (a line has no tip)
-  min_gap: 5.0               # QC: OF-IF (extra - intra) difference, A
-
-# ── pyKVFinder pocket of the exported models (scripts/tm_cavity.py) ───────
-# ChimeraX kvfinder settings otherwise (probe in 1.4 A, step 0.6 A).
+# ── pyKVFinder cavity detection (scripts/tm_cavity.py is now a library:
+# tm_pockets and tm_occluded_sides call it). ChimeraX kvfinder settings
+# otherwise (probe in 1.4 A, step 0.6 A).
 tm_cavity:
   volume_cutoff: 100         # A^3, as `kvfinder #.. volumeCutoff 100`
   probe_out: 8.0             # A; ChimeraX's 4 A turns a wide-open vestibule into bulk (pocket lost)
@@ -63,7 +52,8 @@ tm_cavity:
   side_z: 0.5                # opening above +side_z half-membranes = outside, below - = inside, else lateral
   min_cdd_frac: 0.4          # fewer CDD pocket residues lining any cavity = "no pocket"
 
-# ── OpenMM minimization of the exported models (scripts/tm_minimize.py) ───
+# ── OpenMM minimization of the exported models (scripts/tm_minimize.py),
+# now driven by tm_pocket_minimize ───────────────────────────────────────
 # NanoPulldown's scheme: PDBFixer (+H, pH 7) -> vacuum pre-relax with charges
 # off -> amber14-all + implicit/gbn2 L-BFGS. GPU only by default (CPU ~20x
 # slower: 3 min per NPF model on 8 threads vs 5-10 s on an Apple M4 GPU).
@@ -116,12 +106,6 @@ tm_occluded_sides:
                              # Distance to the vestibule is NOT a useful condition: a pocket
                              # walled off > 6 A on both sides still gives AUC 0.675 when one
                              # wall is clearly thinner.
-
-# ── Geometry + pocket, one grade per corner (scripts/tm_consensus.py) ─────
-tm_consensus:
-  min_frac: 0.7              # pocket vote: this fraction of the usable models on one state ...
-  min_informative: 10        # ... among at least this many (of n_export), raw AND minimized
-  override: false            # true: a clear vote relabels the corner; false: conflicts are only flagged
 
 # ── Report ───────────────────────────────────────────────────────────────
 report:

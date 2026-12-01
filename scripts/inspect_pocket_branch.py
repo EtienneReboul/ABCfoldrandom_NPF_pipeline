@@ -32,7 +32,7 @@ import numpy as np
 import pandas as pd
 
 from abcstore import Store
-from tm_states import kabsch
+from tm_geometry import kabsch
 
 
 def main() -> int:

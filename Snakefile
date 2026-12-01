@@ -12,20 +12,20 @@ OpenFold3, Protenix, RosettaFold3) instead of AF2, for every Arabidopsis NPF:
                      packed into the Parquet model store and deleted in the job
   3  collect_models  all models of a protein + confidence vs depth      -> report
   4  tm_pca          TM-helix Ca PCA + GMM states (static + plotly)    -> report
-  5  tm_states       OF / Occ / IF from the PCA extremities + 20 models
-                    per state for ChimeraX (pdb.gz pool + symlinks)    -> report
-  5b tm_minimize     OpenMM minimization of those models (GPU; NanoPulldown's scheme)
-  6  tm_cavity       pyKVFinder substrate pocket of those models, raw and
-                    minimized: open outside / inside / occluded vs the PCA state -> report
-  6c tm_consensus    geometry + pocket, one grade per PCA corner      -> report
-     Pocket-first branch (not in `all`: tm_pockets is a CAIUS job)
-  6p tm_pockets      pyKVFinder pocket of EVERY fitted model, not just the
-                     exported ones (~9 CPU-h per protein)
-  6q tm_pocket_states  OF / Occ / IF from the pocket itself (opening side),
-                     not from the PCA geometry; 20 models per state   -> report
-  6r tm_pocket_minimize   OpenMM minimization of those (scripts/tm_minimize.py)
-  6s tm_pocket_descriptors  fpocket -P on the CDD site: hydrophobicity,
-                     polarity, alpha-sphere density, lining composition -> report
+  5  tm_geometry     TM-bundle openings of every model (Ca only). The OF / Occ /
+                    IF assignment from the PCA corners, and everything built on
+                    it (tm_states, tm_minimize, tm_cavity, tm_consensus), was
+                    removed on 2026-12-01: the states come from the pocket.
+     States from the pocket (not in `all`: tm_pockets is a CAIUS job)
+  6  tm_pockets      pyKVFinder pocket of EVERY fitted model (~9 CPU-h/protein)
+  6b tm_occluded_sides  of the occluded ones, the gap to the nearest vestibule
+                    on each side (CAIUS, ~40 min/protein)
+  6c tm_pocket_states  OF / Occ-OF / Occ / Occ-IF / IF from the pocket itself;
+                    20 models per state                               -> report
+  6d tm_pocket_minimize   OpenMM minimization of those (scripts/tm_minimize.py)
+  6e tm_pocket_descriptors  fpocket -P on the CDD site: hydrophobicity,
+                    polarity, alpha-sphere density, lining composition -> report
+  6f tm_pocket_summary / tm_state_dag   family view and the labelling DAG
   7  run_stats       timings + storage of every GPU job                -> report
   onsuccess: reports/report.zip
 
@@ -59,7 +59,6 @@ TS = config.get("tm_states") or {}
 TC = config.get("tm_cavity") or {}
 TPK = config.get("tm_pockets") or {}
 TOS = config.get("tm_occluded_sides") or {}
-TCO = config.get("tm_consensus") or {}
 TM = config.get("tm_minimize") or {}
 HPC = config.get("hpc") or {}
 FMTS = ",".join(config["report"]["figure_formats"])
@@ -115,11 +114,7 @@ rule all:
     default_target: True
     input:
         str(INP / "proteins.txt"),
-        [str(RES / p / "tm_pca" / "tm_pca.parquet") for p in PROTEINS],
-        str(REP / "tm_states" / "tm_states_summary.csv"),
-        str(REP / "tm_cavity" / "tm_cavity_summary.csv"),
-        str(REP / "tm_cavity" / "tm_cavity_summary_minimized.csv"),
-        str(REP / "tm_consensus" / "corners.csv"),
+        [str(RES / p / "tm_states" / "tm_geometry.parquet") for p in PROTEINS],
         str(REP / "run_stats" / "run_stats.csv"),
 
 
@@ -320,185 +315,38 @@ rule tm_pca:
         """
 
 
-rule tm_states:
-    input:
-        pca=str(RES / "{protein}" / "tm_pca" / "tm_pca.parquet"),
-        topology=str(INP / "{protein}" / "topology.json"),
-        cdd=str(INP / "{protein}" / "cdd_sites.json"),
-    output:
-        table=str(RES / "{protein}" / "tm_states" / "tm_states.parquet"),
-        structures=directory(str(RES / "{protein}" / "tm_states" / "structures")),
-        fig=report(str(REP / "tm_states" / "{protein}.svg"), category="4. Conformational states (OF / Occ / IF)",
-                   subcategory=lambda wc: SUBCAT[wc.protein], labels=lambda wc: {**labels(wc), "view": "static"},
-                   caption="report/captions/tm_states.rst"),
-        html=report(str(REP / "tm_states" / "{protein}.html"), category="4. Conformational states (OF / Occ / IF)",
-                    subcategory=lambda wc: SUBCAT[wc.protein],
-                    labels=lambda wc: {**labels(wc), "view": "interactive"},
-                    caption="report/captions/tm_states.rst"),
-    log:
-        str(LOG / "tm_states" / "{protein}.log"),
-    conda:
-        "envs/analysis.yaml"
-    resources:
-        mem_mb=8000,
-        runtime=60,
-    params:
-        mass=TS.get("mass_frac", 0.005), rad=TS.get("radius_frac", 0.05), n=TS.get("n_export", 20), floor=TS.get("alpha_floor", 0.8),
-        betw=TS.get("max_betweenness", 0.5), flat=TS.get("min_flatness", 0.1), gap=TS.get("min_gap", 5.0),
-    shell:
-        """
-        {PY}/tm_states.py --pca {input.pca} --topology {input.topology} --mass-frac {params.mass} \
-          --radius-frac {params.rad} --n-export {params.n} --alpha-floor {params.floor} --max-betweenness {params.betw} \
-          --min-flatness {params.flat} --min-gap {params.gap} --cdd {input.cdd} --out {output.table} --fig {output.fig} \
-          --html {output.html} --formats {FMTS} > {log} 2>&1
-        """
-
-
-rule tm_states_summary:
-    input:
-        [str(RES / p / "tm_states" / "tm_states.parquet") for p in PROTEINS],
-    output:
-        table=str(REP / "tm_states" / "tm_states_summary.csv"),
-        fig=report(str(REP / "tm_states" / "family_overview.svg"), category="4. Conformational states (OF / Occ / IF)",
-                   subcategory="family overview", labels={"view": "all proteins"},
-                   caption="report/captions/tm_states_summary.rst"),
-    log:
-        str(LOG / "tm_states_summary.log"),
-    conda:
-        "envs/analysis.yaml"
-    shell:
-        "{PY}/tm_states_summary.py --tables {input} --out {output.table} --fig {output.fig} --formats {FMTS} > {log} 2>&1"
-
-
 # GPU job (CUDA on SLURM, OpenCL = Apple GPU on the Mac: tm_minimize.platforms).
 MIN_RES = {k: v for k, v in GPU_RES.items() if k != "constraint"}
 if HPC.get("gpu_constraint_retry"):   # OpenMM's CUDA kernels: a recent card
     MIN_RES["constraint"] = HPC["gpu_constraint_retry"]
 
 
-rule tm_minimize:
+# ═════ 5. TM-bundle geometry ═══════════════════════════════════════════════
+# The OF / Occ / IF assignment from the PCA corners (tm_states) and everything
+# built on it (its exports, their minimization, tm_cavity, tm_consensus) was
+# removed on 2026-12-01: the states come from the pocket instead (step 6).
+# What is kept is the bundle-opening geometry, which the pocket branch needs
+# and which validates it independently.
+rule tm_geometry:
     input:
-        states=str(RES / "{protein}" / "tm_states" / "tm_states.parquet"),
-        structures=str(RES / "{protein}" / "tm_states" / "structures"),
-    output:
-        table=str(RES / "{protein}" / "tm_states" / "minimize.parquet"),
-        structures=directory(str(RES / "{protein}" / "tm_states" / "minimized")),
-    log:
-        str(LOG / "tm_minimize" / "{protein}.log"),
-    conda:
-        "envs/minimize.yaml"
-    resources:
-        runtime=180,
-        **MIN_RES,
-    params:
-        plat=",".join(TM.get("platforms", ["CUDA", "OpenCL"])), steps=TM.get("max_steps", 2000),
-        probe=TM.get("probe_steps", 200), pre=TM.get("pre_relax_steps", 500), budget=TM.get("max_minutes", 15),
-    shell:
-        """
-        {PY}/tm_minimize.py --states {input.states} --platforms {params.plat} --max-steps {params.steps} \
-          --probe-steps {params.probe} --pre-steps {params.pre} --max-minutes {params.budget} \
-          --out {output.table} > {log} 2>&1
-        """
-
-
-rule tm_cavity:
-    input:
-        states=str(RES / "{protein}" / "tm_states" / "tm_states.parquet"),
-        structures=str(RES / "{protein}" / "tm_states" / "structures"),
+        pca=str(RES / "{protein}" / "tm_pca" / "tm_pca.parquet"),
         topology=str(INP / "{protein}" / "topology.json"),
-        cdd=str(INP / "{protein}" / "cdd_sites.json"),
     output:
-        table=str(RES / "{protein}" / "tm_states" / "cavity.parquet"),
-        fig=report(str(REP / "tm_cavity" / "{protein}.svg"), category="4. Conformational states (OF / Occ / IF)",
-                   subcategory=lambda wc: SUBCAT[wc.protein],
-                   labels=lambda wc: {**labels(wc), "view": "pocket (pyKVFinder)"},
-                   caption="report/captions/tm_cavity.rst"),
+        table=str(RES / "{protein}" / "tm_states" / "tm_geometry.parquet"),
     log:
-        str(LOG / "tm_cavity" / "{protein}.log"),
+        str(LOG / "tm_geometry" / "{protein}.log"),
     conda:
-        "envs/cavity.yaml"
-    threads: 4
+        "envs/analysis.yaml"
     resources:
         mem_mb=8000,
         runtime=60,
-    params:
-        vol=TC.get("volume_cutoff", 100), po=TC.get("probe_out", 8.0), area=TC.get("min_area", 20),
-        z=TC.get("side_z", 0.5),
-        cdd=TC.get("min_cdd_frac", 0.4),
     shell:
-        """
-        KMP_WARNINGS=0 {PY}/tm_cavity.py --states {input.states} --topology {input.topology} --cdd {input.cdd} \
-          --volume-cutoff {params.vol} --probe-out {params.po} --min-area {params.area} --side-z {params.z} --min-cdd-frac {params.cdd} \
-          --threads {threads} --out {output.table} --fig {output.fig} --formats {FMTS} > {log} 2>&1
-        """
+        "{PY}/tm_geometry.py --pca {input.pca} --topology {input.topology} --out {output.table} > {log} 2>&1"
 
 
-rule tm_cavity_minimized:
+rule tm_geometry_all:
     input:
-        states=str(RES / "{protein}" / "tm_states" / "tm_states.parquet"),
-        structures=str(RES / "{protein}" / "tm_states" / "minimized"),
-        topology=str(INP / "{protein}" / "topology.json"),
-        cdd=str(INP / "{protein}" / "cdd_sites.json"),
-    output:
-        table=str(RES / "{protein}" / "tm_states" / "cavity_minimized.parquet"),
-        fig=report(str(REP / "tm_cavity" / "{protein}_minimized.svg"),
-                   category="4. Conformational states (OF / Occ / IF)",
-                   subcategory=lambda wc: SUBCAT[wc.protein],
-                   labels=lambda wc: {**labels(wc), "view": "pocket (pyKVFinder), minimized"},
-                   caption="report/captions/tm_cavity.rst"),
-    log:
-        str(LOG / "tm_cavity" / "{protein}_minimized.log"),
-    conda:
-        "envs/cavity.yaml"
-    threads: 4
-    resources:
-        mem_mb=8000,
-        runtime=60,
-    params:
-        vol=TC.get("volume_cutoff", 100), po=TC.get("probe_out", 8.0), area=TC.get("min_area", 20),
-        z=TC.get("side_z", 0.5),
-        cdd=TC.get("min_cdd_frac", 0.4),
-    shell:
-        """
-        KMP_WARNINGS=0 {PY}/tm_cavity.py --states {input.states} --structures {input.structures} \
-          --label "OpenMM-minimized models" --topology {input.topology} --cdd {input.cdd} \
-          --volume-cutoff {params.vol} --probe-out {params.po} --min-area {params.area} --side-z {params.z} --min-cdd-frac {params.cdd} \
-          --threads {threads} --out {output.table} --fig {output.fig} --formats {FMTS} > {log} 2>&1
-        """
-
-
-rule tm_cavity_summary:
-    input:
-        [str(RES / p / "tm_states" / "cavity.parquet") for p in PROTEINS],
-    output:
-        table=str(REP / "tm_cavity" / "tm_cavity_summary.csv"),
-        fig=report(str(REP / "tm_cavity" / "agreement.svg"), category="4. Conformational states (OF / Occ / IF)",
-                   subcategory="family overview", labels={"view": "pocket agreement"},
-                   caption="report/captions/tm_cavity_summary.rst"),
-    log:
-        str(LOG / "tm_cavity_summary.log"),
-    conda:
-        "envs/analysis.yaml"
-    shell:
-        "{PY}/tm_cavity_summary.py --tables {input} --out {output.table} --fig {output.fig} --formats {FMTS} > {log} 2>&1"
-
-
-rule tm_cavity_summary_minimized:
-    input:
-        [str(RES / p / "tm_states" / "cavity_minimized.parquet") for p in PROTEINS],
-    output:
-        table=str(REP / "tm_cavity" / "tm_cavity_summary_minimized.csv"),
-        fig=report(str(REP / "tm_cavity" / "agreement_minimized.svg"),
-                   category="4. Conformational states (OF / Occ / IF)",
-                   subcategory="family overview", labels={"view": "pocket agreement, minimized"},
-                   caption="report/captions/tm_cavity_summary.rst"),
-    log:
-        str(LOG / "tm_cavity_summary_minimized.log"),
-    conda:
-        "envs/analysis.yaml"
-    shell:
-        "{PY}/tm_cavity_summary.py --tables {input} --label 'OpenMM-minimized models' --out {output.table} "
-        "--fig {output.fig} --formats {FMTS} > {log} 2>&1"
+        [str(RES / p / "tm_states" / "tm_geometry.parquet") for p in PROTEINS],
 
 
 def pocket_site(wc):
@@ -511,7 +359,7 @@ def pocket_site(wc):
 # per protein, run on CAIUS (README "Pockets of every model").
 rule tm_pockets:
     input:
-        states=str(RES / "{protein}" / "tm_states" / "tm_states.parquet"),
+        states=str(RES / "{protein}" / "tm_states" / "tm_geometry.parquet"),
         topology=str(INP / "{protein}" / "topology.json"),
         cdd=pocket_site,
     output:
@@ -547,7 +395,7 @@ rule tm_pockets_all:
 rule tm_pocket_states:
     input:
         pockets=str(RES / "{protein}" / "tm_pockets" / "pockets.parquet"),
-        states=str(RES / "{protein}" / "tm_states" / "tm_states.parquet"),
+        states=str(RES / "{protein}" / "tm_states" / "tm_geometry.parquet"),
         sides=str(RES / "{protein}" / "tm_pocket_states" / "sides.parquet"),
         cdd=pocket_site,
     output:
@@ -685,7 +533,7 @@ rule tm_pocket_descriptors_all:
 rule tm_occluded_sides:
     input:
         pockets=str(RES / "{protein}" / "tm_pockets" / "pockets.parquet"),
-        tm_states=str(RES / "{protein}" / "tm_states" / "tm_states.parquet"),
+        tm_states=str(RES / "{protein}" / "tm_states" / "tm_geometry.parquet"),
         topology=str(INP / "{protein}" / "topology.json"),
         cdd=pocket_site,
     output:
@@ -717,34 +565,6 @@ rule tm_occluded_sides:
 rule tm_occluded_sides_all:
     input:
         [str(RES / p / "tm_pocket_states" / "sides.parquet") for p in PROTEINS],
-
-
-# Geometry (step 5) + pocket (step 6): one grade per corner.
-rule tm_consensus:
-    input:
-        states=[str(RES / p / "tm_states" / "tm_states.parquet") for p in PROTEINS],
-        raw=[str(RES / p / "tm_states" / "cavity.parquet") for p in PROTEINS],
-        mini=[str(RES / p / "tm_states" / "cavity_minimized.parquet") for p in PROTEINS],
-    output:
-        table=str(REP / "tm_consensus" / "corners.csv"),
-        proteins=str(REP / "tm_consensus" / "proteins.csv"),
-        holdout=str(REP / "tm_consensus" / "holdout.json"),
-        fig=report(str(REP / "tm_consensus" / "consensus.svg"), category="4. Conformational states (OF / Occ / IF)",
-                   subcategory="family overview", labels={"view": "consensus (geometry + pocket)"},
-                   caption="report/captions/tm_consensus.rst"),
-    log:
-        str(LOG / "tm_consensus.log"),
-    conda:
-        "envs/analysis.yaml"
-    params:
-        frac=TCO.get("min_frac", 0.7), n=TCO.get("min_informative", 10),
-        override="--override" if TCO.get("override", False) else "",
-    shell:
-        """
-        {PY}/tm_consensus.py --raw {input.raw} --minimized {input.mini} --min-frac {params.frac} \
-          --min-informative {params.n} {params.override} --out {output.table} --proteins {output.proteins} \
-          --holdout {output.holdout} --fig {output.fig} --formats {FMTS} > {log} 2>&1
-        """
 
 
 rule run_stats:
