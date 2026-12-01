@@ -1,8 +1,11 @@
 % Build:  cd presentation && tectonic main.tex
 % (tectonic from the abcfold-npf-presentation conda env)
-% Figures: figures/results/*.png are rasterised from reports/*.svg
-% (rsvg-convert -w 2400 -b white), except corner_sources.png and
-% consensus_wide.png: scripts/summary_figures.py (run from the repo root).
+% Figures: figures/results/*.png are rasterised (rsvg-convert -w 2400 -b white)
+% from reports/*.svg, except:
+%   pocket_summary.{csv,svg}: scripts/tm_pocket_summary.py rerun on the
+%     current results/*/tm_pocket_states/states.parquet (reports/ copy was stale)
+%   state_sources.png: presentation/scripts/summary_figures.py
+% Run both from the repo root.
 \documentclass[aspectratio=169]{beamer}
 
 \usetheme{default}
@@ -36,8 +39,10 @@
 \definecolor{lobeN}{HTML}{268BD2}    % MFS icon: N-domain lobe
 \definecolor{lobeC}{HTML}{CB4B16}    % MFS icon: C-domain lobe
 \definecolor{stOF}{HTML}{E4572E}     % state colours, as in the report
-\definecolor{stOcc}{HTML}{F2A900}
+\definecolor{stOcc}{HTML}{B8955A}
 \definecolor{stIF}{HTML}{4A7BD0}
+\definecolor{stOccOF}{HTML}{D9900A}
+\definecolor{stOccIF}{HTML}{17A398}
 
 % MFS cartoon: \mfsicon{x}{y}{tilt}{extra tikz}
 \newcommand{\mfsicon}[4]{%
@@ -206,7 +211,7 @@ Institut de Biologie Moléculaire des Plantes (IBMP), Strasbourg}
   site, so the pocket opens to one side of the membrane at a time.
 
   \begin{center}
-  \resizebox{0.40\textwidth}{!}{%
+  \resizebox{0.34\textwidth}{!}{%
   \begin{tikzpicture}[>=Stealth]
     \tikzset{arr/.style={<->, thick, draw=accent}}
     \mfsicon{0}{0}{0}{}
@@ -232,10 +237,13 @@ Institut de Biologie Moléculaire des Plantes (IBMP), Strasbourg}
   \end{center}
 
   \centering\footnotesize
-  This work reads three of them from the models:
-  \textcolor{stOF}{\textbf{outward-open (OF)}},
-  \textcolor{stOcc}{\textbf{occluded (Occ)}},
-  \textcolor{stIF}{\textbf{inward-open (IF)}}
+  {\small This work reads five of them from the models:
+  \textcolor{stOF}{\textbf{OF}},
+  \textcolor{stOccOF}{\textbf{Occ-OF}},
+  \textcolor{stOcc}{\textbf{Occ}},
+  \textcolor{stOccIF}{\textbf{Occ-IF}},
+  \textcolor{stIF}{\textbf{IF}}}
+  \vspace{0.5em}
 
   {\fontsize{5pt}{4pt}\selectfont\color{muted} Redrawn after Fig.~8a, CC BY-NC-ND 4.0 \citep{drew2021}\footnote{\bibentry{drew2021}}\par}
 \end{frame}
@@ -286,8 +294,8 @@ Institut de Biologie Moléculaire des Plantes (IBMP), Strasbourg}
 \subsection{Goal}
 \begin{frame}{Goal}
   \begin{itemize}
-    \item \textbf{Primary goal}: for each of the 53 NPFs, find OF, Occ and IF
-      models, and say how much we trust each call
+    \item \textbf{Primary goal}: for each of the 53 NPFs, find models of each
+      state of the cycle (open and occluded), and say how much we trust each call
     \item \textbf{Technical goals}:
       \begin{itemize}
         \item Snakemake pipeline, from the MSA to a report, on the
@@ -320,7 +328,7 @@ Institut de Biologie Moléculaire des Plantes (IBMP), Strasbourg}
     \node[stage, fill=orange!25!bgdark, below=0.9cm of pre] (fold) {\textbf{Stage 2 : Folding} (CAIUS, SLURM, GPU)\\
       ABCfold: 2\,120 jobs $\to$ packed into a Parquet store inside each job};
     \node[stage, fill=green!25!bgdark, below=0.9cm of fold] (post) {\textbf{Stage 3 : Analysis \& report}\\
-      TM-helix PCA $\to$ OF / Occ / IF corners $\to$ OpenMM $\to$ pyKVFinder pocket $\to$ consensus};
+      TM-helix PCA (map) $\to$ pyKVFinder pocket of every model $\to$ 5 states $\to$ OpenMM + fpocket};
     \draw[arr] (pre) -- node[right, font=\tiny, text=muted] {rsync} (fold);
     \draw[arr] (fold) -- (post);
   \end{tikzpicture}
@@ -451,7 +459,7 @@ Institut de Biologie Moléculaire des Plantes (IBMP), Strasbourg}
 \gdef\currentsubsectionname{}
 \sectiondivider{Results}
 
-\subsection{One protein: NPF2.10}
+\subsection{Conformational space}
 \begin{frame}{Confidence vs MSA depth}
   \centering
   \wfig{height=0.50\textheight,width=0.95\textwidth,keepaspectratio}{confidence_NPF2.10_Q944G5.png}\\[0.1em]
@@ -460,16 +468,16 @@ Institut de Biologie Moléculaire des Plantes (IBMP), Strasbourg}
   \vspace{0.3em}
   \begin{itemize}\scriptsize
     \item Most backends stay confident down to the shallowest MSAs (TM pLDDT $>$ 80)
-    \item OpenFold3 collapses at 1:2 (pLDDT $\sim$60): such models are left out of the PCA fit (TM pLDDT $<$ 70)
+    \item OpenFold3 collapses at 1:2 (pLDDT $\sim$60): models with TM pLDDT $<$ 70 are left out (209\,338 of 212\,000 kept)
   \end{itemize}
 \end{frame}
 
-\begin{frame}{TM-helix PCA: one shared space for all models}
+\begin{frame}{TM-helix PCA: a map of the conformations}
   \begin{columns}[c]
     \begin{column}{0.55\textwidth}
       \centering
-      \wfig{height=0.72\textheight,width=\linewidth,keepaspectratio}{tm_pca_NPF2.10_Q944G5.png}\\[0.1em]
-      {\tiny\color{muted} NPF2.10: PC1--PC2 of the TM-helix C$\alpha$, by GMM state, depth, backend, pLDDT}
+      \wfig{height=0.68\textheight,width=\linewidth,keepaspectratio}{tm_pca_NPF2.10_Q944G5.png}\\[0.1em]
+      {\tiny\color{muted} NPF2.10: TM-helix C$\alpha$ PCA, by cluster, depth, backend, pLDDT}
     \end{column}
     \begin{column}{0.43\textwidth}
       \begin{itemize}\scriptsize
@@ -477,70 +485,162 @@ Institut de Biologie Moléculaire des Plantes (IBMP), Strasbourg}
           their mean, then PCA over every model of the protein
         \item PC1 (89\,\%) separates two open arms; the tip of the V comes
           mostly from \textbf{RF3 at depth 1:2}
-        \item A GMM splits the dense arms and \textbf{misses the sparse tip}
-        \item[$\Rightarrow$] \textcolor{substrate}{\textbf{read the states from the
-          extremities of the cloud, not from its density}}
+        \item Labelling states from this 2-D map (GMM, then the corners of the
+          cloud) agreed with the pocket on only \textbf{$\sim$75\,\%} of the models
+        \item[$\Rightarrow$] \textcolor{substrate}{\textbf{the PCA stays as the map;
+          the states are read from each model's pocket}}
       \end{itemize}
     \end{column}
   \end{columns}
 \end{frame}
 
-\begin{frame}{OF / Occ / IF from the extremities}
+\subsection{States from the pocket}
+\begin{frame}{States from the substrate pocket}
   \begin{columns}[c]
-    \begin{column}{0.6\textwidth}
-      \centering
-      \wfig{width=\linewidth}{tm_states_NPF2.10_Q944G5.png}\\[0.1em]
-      {\tiny\color{muted} Left: weight to each corner. Right: bundle openings on each side of the membrane}
-    \end{column}
-    \begin{column}{0.38\textwidth}
+    \begin{column}{0.5\textwidth}
       \begin{itemize}\scriptsize
-        \item \textbf{Corners} = the largest triangle on the hull of the cloud
-          (sparse outliers trimmed)
-        \item \textbf{Occ} = the corner on the path between the two others
-        \item \textbf{OF vs IF}: which end is more open outside than inside
-          (N- vs C-bundle distance per leaflet); no gate residues needed
-        \item Each model gets a weight $\alpha$ to each corner; 20 models per
-          state with $\alpha \geq 0.8$ are exported
+        \item \textbf{pyKVFinder}\footnote{\bibentry{guerra2021}} \citep{guerra2021}
+          on \textbf{every} model ($\sim$9 CPU-h per protein, CAIUS)
+        \item \textbf{Pocket} = the cavity lined by the most \textbf{CDD
+          substrate-site residues} (InterPro, or mapped by homology)
+        \item \textbf{Openings} of that pocket placed on the model's own membrane
+          normal:
+          \begin{itemize}\scriptsize
+            \item above the mid-plane $\to$ \textcolor{stOF}{\textbf{OF}}
+            \item below $\to$ \textcolor{stIF}{\textbf{IF}}
+            \item none $\to$ \textbf{occluded}
+          \end{itemize}
+        \item No PCA, no clustering, no reference structure
       \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\tiny]
+        % membrane slab
+        \fill[muted!25!bgdark] (-2.2,-0.8) rectangle (2.2,0.8);
+        \draw[muted, dashed] (-2.2,0) -- (2.2,0);
+        \node[muted, anchor=west] at (2.25,0.6) {out};
+        \node[muted, anchor=west] at (2.25,-0.6) {in};
+        \node[muted, anchor=west] at (2.25,0) {mid-plane};
+        % three cartoons
+        \foreach \x/\lab/\c/\open in {-1.5/OF/stOF/1, 0/Occ/stOcc/0, 1.5/IF/stIF/-1}{
+          \fill[\c!70!bgdark] (\x,0) ellipse (0.28 and 0.22);
+          \ifnum\open=1 \fill[\c!70!bgdark] (\x-0.12,0) rectangle (\x+0.12,0.95); \fi
+          \ifnum\open=-1 \fill[\c!70!bgdark] (\x-0.12,0) rectangle (\x+0.12,-0.95); \fi
+          \node[fgtext, font=\scriptsize\bfseries] at (\x,-1.25) {\lab};
+        }
+      \end{tikzpicture}\\[0.4em]
+      {\tiny\color{muted} Pocket (coloured) and where it opens to the bulk}
     \end{column}
   \end{columns}
 \end{frame}
 
-\begin{frame}{An independent check: the substrate pocket}
+\begin{frame}{Labelling tree: five states}
   \centering
-  \wfig{height=0.36\textheight,width=0.97\textwidth,keepaspectratio}{tm_cavity_NPF2.10_Q944G5.png}\\[0.1em]
-  {\tiny\color{muted} NPF2.10: pyKVFinder pocket openings of the 20 exported models per state (red up = outside, blue down = inside, $\bullet$ = occluded, $\times$ = no pocket)}
+  \resizebox{0.92\textwidth}{!}{%
+  \begin{tikzpicture}[
+      font=\tiny, every node/.style={text=fgtext},
+      box/.style={draw=accent, rounded corners, align=center, inner sep=2.5pt, minimum height=0.55cm},
+      st/.style={rounded corners, align=center, inner sep=2.5pt, minimum width=1.55cm, minimum height=0.6cm, text=white, font=\tiny\bfseries},
+      ns/.style={rounded corners, align=center, inner sep=2.5pt, minimum width=1.55cm, minimum height=0.6cm, fill=muted!45!bgdark, font=\tiny},
+      arr/.style={-{Stealth[length=1.6mm]}, draw=muted}
+    ]
+    \node[box] (all) at (0,0) {\textbf{every fitted model}, $n$ = 209\,338};
+    \node[box] (pk) at (0,-0.95) {pyKVFinder pocket at the CDD site: where does it open?};
+    \node[ns] (np) at (-5.4,-2.1) {no pocket\\($<$40\,\% CDD)\\6\,136};
+    \node[ns] (ot) at (-3.6,-2.1) {other\\(both / lateral)\\924};
+    \node[st, fill=stOF] (of) at (3.6,-2.1) {OF\\opens out\\90\,818};
+    \node[st, fill=stIF] (if) at (5.4,-2.1) {IF\\opens in\\90\,615};
+    \node[box] (oc) at (0,-2.1) {\textbf{occluded}: no opening\\20\,845};
+    \node[box] (gap) at (0,-3.2) {gap to the nearest open vestibule, outside vs inside\\
+      margin $= |g_\mathrm{out}-g_\mathrm{in}|$};
+    \node[st, fill=stOccOF] (oof) at (-3.0,-4.55) {Occ-OF\\out side nearer\\5\,231};
+    \node[st, fill=stOcc] (occ) at (0,-4.55) {Occ\\near tie\\2\,953};
+    \node[st, fill=stOccIF] (oif) at (3.0,-4.55) {Occ-IF\\in side nearer\\11\,683};
+    \node[ns] (ol) at (5.6,-4.55) {occluded-large\\(not compact)\\978};
+    \draw[arr] (all) -- (pk);
+    \draw[arr] (pk) -- (np);
+    \draw[arr] (pk) -- (ot);
+    \draw[arr] (pk) -- (of);
+    \draw[arr] (pk) -- (if);
+    \draw[arr] (pk) -- (oc);
+    \draw[arr] (oc) -- (gap);
+    \draw[arr] (gap) -- node[above left, muted, pos=0.5] {margin $\geq$ 1~\AA} (oof);
+    \draw[arr] (gap) -- node[right, muted] {$<$ 1~\AA} (occ);
+    \draw[arr] (gap) -- node[above right, muted, pos=0.5] {margin $\geq$ 1~\AA} (oif);
+    \draw[arr] (gap.east) -| node[right, muted, pos=0.7, align=left] {volume $>$ 0.4 $\times$\\open median} (ol);
+  \end{tikzpicture}}%
+\end{frame}
+
+\begin{frame}{Which side is an occluded pocket sealed towards?}
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}\scriptsize
+        \item For each occluded model: distance from the pocket to the nearest
+          \textbf{open vestibule} on each side of the membrane
+        \item The \textbf{margin} between the two decides, not the distance itself
+        \item Validated against the C$\alpha$ \textbf{bundle opening}, which the
+          pocket call never sees (AUC within each protein)
+        \item A thin wall ($<$2.5~\AA, one side chain) no longer sends a model
+          back to OF / IF: the gap is a smooth continuum with no break to cut at
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \centering
+      \renewcommand{\arraystretch}{1.15}
+      {\scriptsize
+      \begin{tabular}{@{}lc@{}}
+        \toprule
+        margin (\AA) & AUC \\
+        \midrule
+        $<$ 0.5 & 0.52 \\
+        0.5 -- 1 & 0.56 \\
+        \midrule
+        1 -- 1.5 & 0.70 \\
+        1.5 -- 2 & 0.76 \\
+        2 -- 3 & 0.82 \\
+        larger & 0.94 \\
+        \bottomrule
+      \end{tabular}}\\[0.5em]
+      {\scriptsize Chance below 1~\AA, sharp break at 1~\AA\\
+      $\Rightarrow$ \textcolor{substrate}{\textbf{\texttt{min\_margin} = 1~\AA}}}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{NPF2.10: all five states}
+  \centering
+  \wfig{height=0.48\textheight,width=0.97\textwidth,keepaspectratio}{tm_pocket_states_NPF2.10_Q944G5.png}\\[0.1em]
+  {\tiny\color{muted} Left: the PCA map coloured by the pocket call. Right: C$\alpha$ bundle opening (outside $-$ inside) vs pocket volume; dashed = Occ volume cut}
 
   \vspace{0.3em}
   \begin{itemize}\scriptsize
-    \item \textbf{pyKVFinder}\footnote{\bibentry{guerra2021}} \citep{guerra2021} on raw and OpenMM-minimized models; pocket = the cavity lined by
-      the \textbf{CDD substrate-site residues}
-    \item Where does the pocket open to the bulk? It uses atoms, not the PCA, so it can disagree
-    \item NPF2.10: 20/20 OF, 17/20 Occ, 17/20 IF agree with the PCA state
+    \item The pocket call follows the geometry it never sees: OF models open outside,
+      IF inside, Occ-OF and Occ-IF on their own side of the gap
+    \item The occluded states fill the bottom of the V, between the two arms
+    \item 20 typical models per state exported for ChimeraX ($\leq$2 per backend $\times$ seed run)
   \end{itemize}
 \end{frame}
 
 \subsection{The whole family}
-\begin{frame}{39 / 53 proteins resolved}
+\begin{frame}{44 / 53 proteins: all five states, consistent}
   \begin{columns}[c]
     \begin{column}{0.56\textwidth}
       \centering
-      \wfig{height=0.74\textheight,width=0.95\linewidth,keepaspectratio}{tm_states_family_overview.png}\\[0.1em]
-      {\tiny\color{muted} All 53 NPFs, PC1--PC2 coloured by corner weights; red frame = unresolved}
+      \wfig{height=0.72\textheight,width=\linewidth,keepaspectratio}{pocket_summary.png}\\[0.1em]
+      {\tiny\color{muted} Composition, sampled states, volumes, agreement with old PCA labels}
     \end{column}
     \begin{column}{0.42\textwidth}
       \begin{itemize}\scriptsize
-        \item \textbf{39 resolved}: V or $\lambda$ shapes, three clear corners
-        \item \textbf{14 unresolved}: the call fails one of its checks
+        \item \textbf{Sampled}: $\geq$5 models from $\geq$2 (backend, seed) runs
+        \item \textbf{Trustworthy} (44): all 5 states sampled, and two checks the call does not enforce:
           \begin{itemize}\scriptsize
-            \item OF and IF ends barely differ ($<$ 5~\AA)
-            \item no clear tip, or a near-linear cloud
-            \item occluded corner not the tightest
+            \item volume IF $>$ OF $>$ occluded: \textbf{53 / 53}
+            \item OF more open outside than IF (C$\alpha$): \textbf{52 / 53}, median gap 6.7~\AA
           \end{itemize}
-        \item Unresolved includes \textbf{NPF6.3}, one of the two NPFs with a
-          crystal structure
-        \item[$\Rightarrow$] the pipeline says when it cannot call the states;
-          those shapes are worth reading by eye
+        \item 9 not trustworthy: an occluded state missing (7), OF missing (NPF5.5, NPF6.3), geometry
+          check fails (NPF2.2)
+        \item \textbf{NPF6.3}: 96\,\% IF, consistent with its inward-facing crystal structures
       \end{itemize}
     \end{column}
   \end{columns}
@@ -548,40 +648,16 @@ Institut de Biologie Moléculaire des Plantes (IBMP), Strasbourg}
 
 \begin{frame}{Each backend has a preferred state}
   \centering
-  \wfig{height=0.50\textheight,width=0.88\textwidth,keepaspectratio}{corner_sources.png}\\[0.1em]
-  {\tiny\color{muted} Models within reach of a corner ($\alpha \geq 0.8$) in the 39 resolved proteins, share by backend (left) and MSA depth (right) per state}
+  \wfig{height=0.50\textheight,width=0.9\textwidth,keepaspectratio}{state_sources.png}\\[0.1em]
+  {\tiny\color{muted} Models of each pocket state in the 44 trustworthy proteins, share by backend (left) and MSA depth (right)}
 
   \vspace{0.2em}
   \begin{itemize}\scriptsize
-    \item \textbf{Occ}: 81\,\% from Boltz-2 + RF3; \textbf{IF}: 88\,\% from Chai-1 + OpenFold3; Protenix and RF3 almost never give IF
-    \item The shallowest MSA (1:2) gives 23\,\% of the Occ models; the full MSA leans to IF
-    \item[$\Rightarrow$] \textcolor{substrate}{\textbf{No single backend covers all three states: the backends matter more than the depth}}
+    \item The \textbf{occluded} states come from \textbf{Boltz-2 + RF3} (72--87\,\%);
+      Chai-1 and OpenFold3 almost never give Occ, and lean to IF
+    \item The shallowest MSA (1:2) gives 20\,\% of the Occ-OF models; the full MSA leans to IF
+    \item[$\Rightarrow$] \textcolor{substrate}{\textbf{No single backend covers all states: the backends matter more than the depth}}
   \end{itemize}
-\end{frame}
-
-\begin{frame}{Geometry vs pocket: one grade per corner}
-  \centering
-  \wfig{width=\textwidth}{consensus_wide.png}\\[0.1em]
-  {\tiny\color{muted} Grade per protein and corner; label = state the pocket proposes instead; * = unresolved}
-
-  \vspace{0.3em}
-  \begin{columns}[T]
-    \begin{column}{0.5\textwidth}
-      \begin{itemize}\scriptsize
-        \item Resolved proteins: \textbf{100 / 117} corners confirmed, 4 conflicts
-        \item Model-level agreement \textbf{85\,\%} vs 31\,\% expected by chance
-          (unresolved: 43\,\% vs 29\,\%)
-      \end{itemize}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \begin{itemize}\scriptsize
-        \item 13 / 15 conflicts: an \textbf{Occ corner whose pocket opens outside},
-          mostly in clades \textbf{NPF4, 6, 7}
-        \item[$\Rightarrow$] the Occ corner of these clades may really be
-          outward-occluded or partly open
-      \end{itemize}
-    \end{column}
-  \end{columns}
 \end{frame}
 
 % ---------------------------------------------------------------------
@@ -595,22 +671,23 @@ Institut de Biologie Moléculaire des Plantes (IBMP), Strasbourg}
   \begin{itemize}
     \item \textbf{212\,000 models} of the 53 NPFs (5 backends $\times$ 8 MSA
       depths), 1\,406 GPU-hours on CAIUS, kept in \textbf{21 GB}
-    \item OF / Occ / IF read from the \textbf{extremities} of the TM-helix PCA, with no
-      reference structure: \textbf{39 / 53} proteins resolved
-    \item An independent pocket test confirms \textbf{100 / 117} corners of
-      the resolved proteins
-    \item Backends are complementary: Occ comes from Boltz-2 / RF3, IF from Chai-1 / OpenFold3
-    \item For each protein and state: 20 models, raw and minimized, ready for ChimeraX, docking or MD
+    \item Five states (OF, Occ-OF, Occ, Occ-IF, IF) read from \textbf{each model's
+      substrate pocket}, with no reference structure and no clustering
+    \item \textbf{44 / 53} proteins have all five states, and their calls agree
+      with the C$\alpha$ geometry they never see
+    \item Backends are complementary: the occluded states come from Boltz-2 / RF3
+    \item For each protein and state: 20 typical models, ready for ChimeraX, docking or MD
   \end{itemize}
 \end{frame}
 
 \subsection{Perspective}
 \begin{frame}{Perspective}
   \begin{itemize}
-    \item \textbf{Pocket descriptors} (fpocket, in progress) per state: volume,
-      hydrophobicity, lining residues
-    \item Compare pocket features of \textbf{GA importers vs other NPFs}, per state
-    \item Look at the 14 unresolved proteins and the NPF4/6/7 Occ conflicts by eye
+    \item \textbf{Pocket chemistry per state} (fpocket on the CDD site,
+      minimized models): hydrophobicity, polarity, packing, lining residues;
+      to rerun on the five-state exports
+    \item Compare those features of \textbf{GA importers vs other NPFs}, state by state
+    \item The 9 proteins that are not trustworthy: more sampling, or read by eye
     \item Check the calls against the NPF6.3 and NPF2.10 experimental structures
     \item Use the exported state models as starting points for docking and MD
   \end{itemize}
