@@ -12,6 +12,12 @@ The side-assignment node carries the evidence for its threshold: the within-
 protein AUC of the Ca bundle opening (which the pocket call never sees) per
 margin band. Pooling proteins would be confounded, since they differ in
 baseline opening.
+
+The side counts use tm_pocket_states.classify() itself, so the DAG cannot drift
+from the labelling. A thin wall (min gap <= --thin-gap) is advisory only, as in
+tm_occluded_sides (the `kind` column): it is shown as a note, and those models
+keep their Occ-OF / Occ-IF / Occ label (no branch back to OF / IF since
+2026-12-01).
 """
 from __future__ import annotations
 
@@ -28,6 +34,7 @@ import pandas as pd  # noqa: E402
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
 
 from common import save_fig  # noqa: E402
+from tm_pocket_states import classify  # noqa: E402
 
 C = {"OF": "#d62728", "Occ-OF": "#f0a30a", "Occ-IF": "#17a398", "IF": "#2457c5", "Occ": "#c7a76c",
      "drop": "#b0b0b0", "step": "#eef2f7", "edge": "#55606e"}
@@ -53,7 +60,8 @@ def arrow(ax, p, q, label="", color=None, fontsize=7, dx=0.0, dy=0.0, style="-|>
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results"))
-    ap.add_argument("--thin-gap", type=float, default=2.5)
+    ap.add_argument("--thin-gap", type=float, default=2.5,
+                    help="advisory only: count of thin-walled occluded models, shown as a note")
     ap.add_argument("--min-margin", type=float, default=1.0,
                     help="|gap_extra - gap_intra| below this: no side, the model stays Occ")
     ap.add_argument("--min-cdd-frac", type=float, default=0.4)
@@ -70,17 +78,13 @@ def main() -> int:
     call = pk["call"].value_counts()
     lab = st["pocket_state"].value_counts()
 
-    ge = pd.to_numeric(sd["gap_extra"], errors="coerce").fillna(np.inf)
-    gi = pd.to_numeric(sd["gap_intra"], errors="coerce").fillna(np.inf)
-    mn, margin = np.minimum(ge, gi), (ge - gi).abs()
-    thin = mn <= a.thin_gap
-    near = np.where(ge <= gi, "extra", "intra")
-    thin_n = int(thin.sum())
-    sealed = ~thin
-    decisive = sealed & (margin >= a.min_margin)
-    res = {"Occ-OF": int((decisive & (near == "extra")).sum()),
-           "Occ-IF": int((decisive & (near == "intra")).sum()),
-           "Occ": int((sealed & ~decisive).sum())}
+    ge = pd.to_numeric(sd["gap_extra"], errors="coerce").reset_index(drop=True)
+    gi = pd.to_numeric(sd["gap_intra"], errors="coerce").reset_index(drop=True)
+    side = classify(ge, gi, a.min_margin)
+    isolated = ge.isna() & gi.isna()                  # no vestibule within max_gap: stays Occ
+    res = {k: int(side.eq(k).sum()) for k in ("Occ-OF", "Occ-IF", "Occ")}
+    n_isolated = int(isolated.sum())
+    thin_n = int((np.minimum(ge.fillna(np.inf), gi.fillna(np.inf)) <= a.thin_gap).sum())
 
     fig, ax = plt.subplots(figsize=(14.5, 10.2))
     ax.set_xlim(0, 10)
@@ -115,15 +119,11 @@ def main() -> int:
     box(ax, 5, 6.3, 6.4, 0.46, "a vestibule = any other cavity that opens, above min_area", C["step"], 8)
     arrow(ax, (5, 7.14), (5, 6.53))
 
-    box(ax, 2.5, 5.35, 2.5, 0.55, f"pinched open — not occluded\n{int(thin.sum()):,}", "#e8e8e8", 8)
-    arrow(ax, (5, 6.07), (2.5, 5.63), f"min gap $\\leq$ {a.thin_gap} A\n(one side chain)", fontsize=6.8, dx=-0.15)
-    arrow(ax, (2.5, 5.08), (7.1, 7.14), "", style="-|>")
-    arrow(ax, (2.5, 5.08), (8.85, 7.14), "", style="-|>")
-    ax.text(2.5, 4.82, "back to OF / IF by the side it was pinched from", fontsize=6.6, color="#555",
-            ha="center", va="center")
-
-    box(ax, 6.2, 5.35, 2.6, 0.55, f"still sealed\n{int((~thin).sum()):,}", C["Occ"], 8, True)
-    arrow(ax, (5, 6.07), (6.2, 5.63), f"min gap > {a.thin_gap} A", fontsize=6.8, dx=0.35)
+    ax.text(1.55, 5.3,
+            f"advisory only: {thin_n:,} have a thin wall\n(min gap $\\leq$ {a.thin_gap} A, one side chain).\n"
+            "They keep their side label:\nno branch back to OF / IF,\nthe gap is a continuum",
+            fontsize=7, ha="center", va="center", color="#555",
+            bbox=dict(boxstyle="round,pad=0.3", fc="#f4f4f4", ec="#c8c8c8"))
 
     # ---- step 3: the side assignment, current vs proposed
     ax.text(0.15, 4.52, "scripts/tm_pocket_states.py  —  is it sealed towards one side, "
@@ -134,12 +134,12 @@ def main() -> int:
         f"$\\to$ Occ-OF {res['Occ-OF']:,}      Occ-IF {res['Occ-IF']:,}",
         "#eaf6ee", 8.2, ec="#2e7d4f")
     box(ax, 7.5, 3.72, 3.3, 0.82,
-        f"margin < {a.min_margin} A — a near tie\n"
-        "sealed from both sides\n"
+        f"margin < {a.min_margin} A — a near tie,\n"
+        f"or no vestibule within max_gap ({n_isolated:,})\n"
         f"$\\to$ Occ {res['Occ']:,}",
         "#f6f1e4", 8.2, ec="#9a8550")
-    arrow(ax, (6.2, 5.08), (3.1, 4.17))
-    arrow(ax, (6.2, 5.08), (7.5, 4.17))
+    arrow(ax, (5, 6.07), (3.1, 4.17))
+    arrow(ax, (5, 6.07), (7.5, 4.17))
     ax.text(5.0, 2.82,
             "why 1 A: within-protein AUC of the Ca bundle opening, by margin band\n"
             "(0, 0.5] 0.52   (0.5, 1] 0.56   |   (1, 1.5] 0.70   (1.5, 2] 0.76   (2, 3] 0.82   > 5 A 1.00\n"
@@ -169,8 +169,8 @@ def main() -> int:
             "from the tables as they stand", fontsize=7, ha="center", color="#666")
     fig.suptitle("How a model gets its conformational state", fontsize=12, y=0.985)
     save_fig(fig, a.out, a.formats.split(","))
-    print(f"[dag] thin -> OF/IF {thin_n:,} | Occ-OF {res['Occ-OF']:,}  Occ {res['Occ']:,}  "
-          f"Occ-IF {res['Occ-IF']:,}  (min_margin {a.min_margin} A)")
+    print(f"[dag] sides: Occ-OF {res['Occ-OF']:,}  Occ {res['Occ']:,} (isolated {n_isolated:,})  "
+          f"Occ-IF {res['Occ-IF']:,}  (min_margin {a.min_margin} A; thin walls, advisory: {thin_n:,})")
     print(f"[dag] final labels: " + "  ".join(f"{s} {lab.get(s, 0):,}" for s in
                                               ["OF", "Occ-OF", "Occ", "Occ-IF", "IF", "occluded-large"]))
     return 0

@@ -48,15 +48,23 @@ flagged `single_backend`: real enough to look at, not evidence on its own.
 
 Outputs (results/<protein>/tm_conformers/): conformers.parquet (one row per
 selected conformer, with its cluster's size, spread, backend mix and flags),
-structures/<state>/ (the medoid as pdb.gz, in the mean TM frame) with a
-ChimeraX script, and a figure: the within-state PCA of each state, coloured by
-cluster, medoids marked.
+structures/ with the medoids as pdb.gz in the mean TM frame, and a figure: the
+within-state PCA of each state, coloured by cluster, medoids marked.
+
+structures/ follows the layout scripts/tm_minimize.py expects -- pool/ holds
+the files and <state>/ symlinks into it, with an `exported` column naming each
+-- so the medoids are minimized by the tm_conformers_minimize rule exactly as
+the per-state exports are. The medoid is chosen from the raw models (the whole
+cluster, not the handful that were exported) and only then minimized, so the
+choice is unaffected by it; minimization moves the backbone ~0.3 A, far below
+the cluster spread.
 """
 from __future__ import annotations
 
 import argparse
 import gzip
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -189,10 +197,10 @@ def main() -> int:
     sdir = a.out.parent / "structures"
     if sdir.exists():
         shutil.rmtree(sdir)
-    sdir.mkdir(parents=True)
+    (sdir / "pool").mkdir(parents=True)
 
     stores: dict = {}
-    rows, panels = [], []
+    rows, panels, cxc_all = [], [], ["close"]
     for s in STATES:
         g = d[d["pocket_state"] == s].reset_index(drop=True)
         if s not in sampled or g.empty:
@@ -220,9 +228,11 @@ def main() -> int:
             R, t = kabsch(ca[np.isin(res, tm)], mean)
             mol = st.structure(r["model_id"])
             mol[0].transform_pos_and_adp(gemmi.Transform(gemmi.Mat33(R.tolist()), gemmi.Vec3(*t.tolist())))
-            with gzip.open(sdir / s / f"{name}.pdb.gz", "wt", compresslevel=6) as fh:
+            with gzip.open(sdir / "pool" / f"{name}.pdb.gz", "wt", compresslevel=6) as fh:
                 fh.write(mol.make_pdb_string())
+            os.symlink(Path("..") / "pool" / f"{name}.pdb.gz", sdir / s / f"{name}.pdb.gz")
             cxc.append(f"open {name}.pdb.gz name {name}")
+            cxc_all.append(f"open {s}/{name}.pdb.gz name {name}")
             rows.append({"protein": protein, "state": s, "cluster": c + 1, "n_clusters": k,
                          "n_models": int(m.sum()), "frac_of_state": round(float(m.mean()), 3),
                          "silhouette": None if np.isnan(sil) else round(sil, 3),
@@ -236,10 +246,19 @@ def main() -> int:
                          "rmsd_to_members_max": round(float(rmsd.max()), 2),
                          "depth": r["depth"], "backend": r["backend"], "seed": int(r["seed"]),
                          "model_id": r["model_id"], "volume": float(r["volume"]),
+                         "exported": f"{s}/{name}.pdb.gz",
                          "cdd_frac": float(r["cdd_frac"]), "tm_plddt": float(r["tm_plddt"]),
                          "file": f"structures/{s}/{name}.pdb.gz"})
         (sdir / s / f"view_{s}.cxc").write_text("\n".join(
             cxc + [f"color #1-{k} {STATE_COLORS.get(s, '#888888')}", "cartoon", "hide atoms", "view"]) + "\n")
+
+    show = []
+    if a.cdd is not None and Path(a.cdd).exists():
+        feats = [f for f in json.loads(Path(a.cdd).read_text())["features"] if "pocket" in (f["description"] or "")]
+        if feats:
+            show = [f"show :{','.join(str(x) for x in feats[0]['residues'])} atoms", "style stick",
+                    "color byhetero"]
+    (sdir / "view.cxc").write_text("\n".join(cxc_all + ["cartoon", "hide atoms", *show, "view"]) + "\n")
 
     t = pd.DataFrame(rows)
     a.out.parent.mkdir(parents=True, exist_ok=True)

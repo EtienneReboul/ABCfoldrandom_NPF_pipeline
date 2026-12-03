@@ -24,16 +24,37 @@ Per protein, from results/<protein>/tm_pocket_states/states.parquet:
                     a 2 A floor passes every protein whose two states really
                     are geometrically distinct and fails the one whose OF and
                     IF models are the same shape (NPF2.2, gap 0.07 A).
-  - agreement with the PCA-extremity labels of step 5 (same_as_tm_states),
-    over the models that got a state from both
+A protein is called `trustworthy` when OF and IF are sampled, *at least one*
+of the three occluded states is sampled, and both consistency checks pass.
+That is a statement about the sampling and the internal consistency of this
+protein's models, not about the biology.
 
-A protein is called `trustworthy` when all three states are sampled and both
-consistency checks pass. That is a statement about the sampling and the
-internal consistency of this protein's models, not about the biology.
+The occluded requirement is deliberately `any` and not `all three` (user
+decision, 2026-12-03). Which occluded bin a model lands in is decided by the
+side rule -- a sealed pocket whose two walls differ by >= min_margin is
+Occ-OF or Occ-IF, and only a near-symmetric one stays strict `Occ` -- so
+strict `Occ` is the *residual* of that split, not the canonical occluded
+state. A protein whose sealed models are consistently asymmetric therefore
+has few or no strict `Occ` models however well it samples the occluded
+conformation. NPF3.1 is the case that forced this: 151 Occ-OF + 22 Occ-IF +
+3 strict Occ, geom_gap 7.94 A, and it is the best-characterised GA importer
+in the family -- excluding it for having only 3 models in the residual bin
+would have been an artefact of the vocabulary. `trustworthy_strict` keeps the
+old all-five definition for anyone who wants it; 49/53 pass the relaxed test
+against 44/53 the strict one.
 
 Outputs: summary.csv (one row per protein) and a figure with four panels
 sharing the protein axis: composition, sampled states, median volume per
-state, agreement with step 5.
+state, and the size of the geometric cross-check (geom_gap).
+
+There used to be a fifth number here, `same_as_tm_states`: the agreement with
+the PCA-extremity labels of step 5. Step 5's GMM / geometry assignment was
+removed from the pipeline on 2026-12-01, so there is nothing left to agree
+with -- the `state` column still sitting in states.parquet is a fossil carried
+through from pockets.parquet and will vanish the next time tm_pockets runs.
+The last panel shows geom_gap instead, which is the honest cross-check: the Ca
+bundle opening never enters the pocket call, so OF-minus-IF on it is
+independent evidence that the two calls point the same way.
 """
 from __future__ import annotations
 
@@ -105,13 +126,16 @@ def one(table: Path, min_models: int, min_seeds: int, dominance: float, min_gap:
     row["geom_agrees"] = bool(len(bo) and len(bi) and bo.median() - bi.median() >= min_gap)
     row["geom_gap"] = None if not (len(bo) and len(bi)) else round(float(bo.median() - bi.median()), 2)
 
-    # step 5 has only OF / Occ / IF: fold Occ-OF and Occ-IF back before comparing,
-    # otherwise an occluded model can never match and the figure reads far too high
-    cz = lab.replace({"Occ-OF": "Occ", "Occ-IF": "Occ"})
-    both = lab.isin(STATES) & d["state"].isin(["OF", "Occ", "IF"])
-    row["same_as_tm_states"] = round(float((cz == d["state"])[both].mean()), 3) if both.any() else None
-    row["trustworthy"] = bool(all(row[f"{s}_sampled"] for s in STATES)
+    # `any` occluded, not `all three`: strict Occ is the residual of the side
+    # split, so a protein with consistently asymmetric walls can sample the
+    # occluded conformation well and still have almost no strict Occ (see the
+    # module docstring). Both flags are written; the strict one is the old test.
+    row["n_occ_sampled"] = int(sum(row[f"{s}_sampled"] for s in OCC))
+    row["trustworthy"] = bool(row["OF_sampled"] and row["IF_sampled"]
+                              and row["n_occ_sampled"] >= 1
                               and row["occ_tightest"] and row["geom_agrees"])
+    row["trustworthy_strict"] = bool(all(row[f"{s}_sampled"] for s in STATES)
+                                     and row["occ_tightest"] and row["geom_agrees"])
     return row
 
 
@@ -128,7 +152,8 @@ def main() -> int:
     ap.add_argument("--formats", default="svg")
     a = ap.parse_args()
 
-    t = pd.DataFrame([one(x, a.min_models, a.min_seeds, a.backend_dominance, a.min_geom_gap) for x in a.tables])
+    min_gap = a.min_geom_gap
+    t = pd.DataFrame([one(x, a.min_models, a.min_seeds, a.backend_dominance, min_gap) for x in a.tables])
     # NPF2.10 after NPF2.9, not after NPF2.1: sort on the two numbers, not the string
     num = t["protein"].str.extract(r"NPF(\d+)\.(\d+)").astype(int)
     t = t.assign(_a=num[0], _b=num[1]).sort_values(["_a", "_b"]).drop(columns=["_a", "_b"]).reset_index(drop=True)
@@ -182,22 +207,27 @@ def main() -> int:
     ax.legend(fontsize=8, frameon=False, ncol=4)
     ax.grid(axis="y", alpha=0.3)
 
-    # 4. agreement with the step-5 PCA labels
+    # 4. the independent geometric cross-check: how much more outward-open the
+    # OF models' Ca bundle is than the IF ones'. The bundle never enters the
+    # pocket call, so this is evidence and not a restatement of panel 1.
     ax = axes[3]
-    ag = pd.to_numeric(t["same_as_tm_states"], errors="coerce").to_numpy()
-    ax.bar(x, ag, color=["#4c9f70" if g else "#c0392b" for g in t["geom_agrees"]], width=0.82, lw=0)
-    ax.axhline(0.5, color="black", lw=0.7, ls="--")
-    ax.set_ylim(0, 1)
-    ax.set_ylabel("same call as\nstep 5 (PCA)")
-    ax.text(1.002, 0.5, "red = geometry\ndisagrees", transform=ax.transAxes, fontsize=7, va="center")
+    gg = pd.to_numeric(t["geom_gap"], errors="coerce").to_numpy()
+    ax.bar(x, gg, color=["#4c9f70" if g else "#c0392b" for g in t["geom_agrees"]], width=0.82, lw=0)
+    ax.axhline(min_gap, color="black", lw=0.7, ls="--")
+    ax.axhline(0, color="black", lw=0.6)
+    ax.set_ylabel("Ca bundle opening\nOF - IF (A)")
+    ax.text(1.002, 0.5, f"dashed = {min_gap:g} A floor\nred = fails it", transform=ax.transAxes,
+            fontsize=7, va="center")
     ax.set_xticks(x)
     ax.set_xticklabels(name, rotation=90, fontsize=7)
     for ax in axes:
         ax.margins(x=0.005)
 
     nt = int(t["trustworthy"].sum())
+    ns = int(t["trustworthy_strict"].sum())
     fig.suptitle(f"States from the pocket (pyKVFinder), all {len(t)} NPFs: "
-                 f"{nt} with all {len(STATES)} states sampled and both consistency checks passed",
+                 f"{nt} with OF, IF and >= 1 occluded state sampled and both consistency "
+                 f"checks passed ({ns} with all {len(STATES)})",
                  fontsize=11, y=0.995)
     fig.tight_layout()
     save_fig(fig, a.fig, a.formats.split(","))
@@ -205,7 +235,8 @@ def main() -> int:
     print(f"[summary] {len(t)} proteins, {t['n_models'].sum()} models, "
           f"{100 * (t[[ncol(s) for s in STATES]].sum().sum() / t['n_models'].sum()):.1f}% "
           f"called {' / '.join(STATES)}")
-    print(f"[summary] trustworthy: {nt}/{len(t)}")
+    print(f"[summary] trustworthy: {nt}/{len(t)} (OF + IF + >= 1 occluded); "
+          f"strict (all {len(STATES)}): {ns}/{len(t)}")
     for col, msg in [("occ_tightest", "Occ is NOT the tightest state"), ("geom_agrees", "geometry disagrees")]:
         bad = t.loc[~t[col], "protein"].tolist()
         if bad:

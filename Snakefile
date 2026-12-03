@@ -28,6 +28,8 @@ OpenFold3, Protenix, RosettaFold3) instead of AF2, for every Arabidopsis NPF:
   6f tm_pocket_summary / tm_state_dag   family view and the labelling DAG
   7  tm_conformers   THE ENDPOINT: per protein and state, one conformation or
                     several? the medoid of each, as a structure            -> report
+  7b tm_conformers_minimize   those medoids, OpenMM-minimized: the structures
+                    to take forward
   7  run_stats       timings + storage of every GPU job                -> report
   onsuccess: reports/report.zip
 
@@ -463,6 +465,38 @@ rule tm_pocket_summary:
         """
 
 
+# The labelling DAG itself: every branch, its threshold, and the live count of
+# models taking it. Reads pockets/sides/states of all 53 and calls
+# tm_pocket_states.classify(), so the figure cannot drift from the labelling.
+# Not in `all`: needs tm_pockets (CAIUS).
+rule tm_state_dag:
+    input:
+        pockets=[str(RES / p / "tm_pockets" / "pockets.parquet") for p in PROTEINS],
+        sides=[str(RES / p / "tm_pocket_states" / "sides.parquet") for p in PROTEINS],
+        states=[str(RES / p / "tm_pocket_states" / "states.parquet") for p in PROTEINS],
+    output:
+        fig=report(str(REP / "tm_pocket_states" / "state_dag.svg"),
+                   category="5. States from the pocket (pyKVFinder)",
+                   subcategory="family overview", labels={"view": "labelling DAG"},
+                   caption="report/captions/tm_state_dag.rst"),
+    log:
+        str(LOG / "tm_state_dag.log"),
+    conda:
+        "envs/analysis.yaml"
+    resources:
+        mem_mb=8000,
+        runtime=30,
+    params:
+        res=str(RES), thin=TOS.get("thin_gap", 2.5), margin=TOS.get("min_margin", 1.0),
+        cdd=TC.get("min_cdd_frac", 0.4), ratio=TPK.get("max_vol_ratio", 0.4),
+    shell:
+        """
+        {PY}/tm_state_dag.py --results {params.res} --thin-gap {params.thin} \
+          --min-margin {params.margin} --min-cdd-frac {params.cdd} \
+          --max-vol-ratio {params.ratio} --out {output.fig} --formats {FMTS} > {log} 2>&1
+        """
+
+
 # OpenMM minimization of the pocket-first exports (same script as step 5b, on
 # tm_pocket_states/structures): fpocket descriptors need relaxed side chains.
 # ~4 s/model on the Mac GPU, ~3.5 h for all 53. Not in `all`: needs tm_pockets.
@@ -614,6 +648,38 @@ rule tm_conformers_all:
         [str(RES / p / "tm_conformers" / "conformers.parquet") for p in PROTEINS],
 
 
+# The medoids themselves, minimized (the per-state exports of step 6d are a
+# different set: a medoid is picked from the whole cluster, not from those 20).
+rule tm_conformers_minimize:
+    input:
+        states=str(RES / "{protein}" / "tm_conformers" / "conformers.parquet"),
+        structures=str(RES / "{protein}" / "tm_conformers" / "structures"),
+    output:
+        table=str(RES / "{protein}" / "tm_conformers" / "minimize.parquet"),
+        structures=directory(str(RES / "{protein}" / "tm_conformers" / "minimized")),
+    log:
+        str(LOG / "tm_conformers_minimize" / "{protein}.log"),
+    conda:
+        "envs/minimize.yaml"
+    resources:
+        runtime=120,
+        **MIN_RES,
+    params:
+        plat=",".join(TM.get("platforms", ["CUDA", "OpenCL"])), steps=TM.get("max_steps", 2000),
+        probe=TM.get("probe_steps", 200), pre=TM.get("pre_relax_steps", 500), budget=TM.get("max_minutes", 15),
+    shell:
+        """
+        {PY}/tm_minimize.py --states {input.states} --platforms {params.plat} --max-steps {params.steps} \
+          --probe-steps {params.probe} --pre-steps {params.pre} --max-minutes {params.budget} \
+          --out {output.table} > {log} 2>&1
+        """
+
+
+rule tm_conformers_minimize_all:
+    input:
+        [str(RES / p / "tm_conformers" / "minimize.parquet") for p in PROTEINS],
+
+
 rule run_stats:
     input:
         [str(store(p, d, b) / "run.json") for p in PROTEINS for d in DEPTHS for b in BACKS],
@@ -629,7 +695,25 @@ rule run_stats:
         "{PY}/run_stats.py --runs {input} --out {output.table} --fig {output.fig} --formats {FMTS} > {log} 2>&1"
 
 
+# `snakemake --report` collects the report items of the targets it is given, and
+# with none it takes the default target -- which is `all`, and the pocket-first
+# half of the pipeline is deliberately outside `all` (it needs tm_pockets on
+# CAIUS). Passing no target therefore built a zip with only steps 1-3 in it, and
+# silently: nothing is missing from such a report, the stages simply are not in
+# its DAG. So name the targets, but only those whose figures are actually on
+# disk, because --report fails outright on a missing report item.
+def report_targets():
+    opt = [("tm_pocket_states_all", [REP / "tm_pocket_states" / f"{p}.svg" for p in PROTEINS]),
+           ("tm_pocket_summary", [REP / "tm_pocket_states" / "summary.svg"]),
+           ("tm_state_dag", [REP / "tm_pocket_states" / "state_dag.svg"]),
+           ("tm_pocket_descriptors_all", [REP / "tm_pocket_descriptors" / f"{p}.svg" for p in PROTEINS]),
+           ("tm_conformers_all", [REP / "tm_conformers" / f"{p}.svg" for p in PROTEINS])]
+    return ["all"] + [t for t, figs in opt if all(f.exists() for f in figs)]
+
+
 onsuccess:
     # only once the whole run is there: --report fails on any missing report item
     if (REP / "run_stats" / "run_stats.csv").exists() and not workflow.remote_exec:
-        shell(f"cd {REPO} && {PY}/report_bundle.py build --out {REP / 'report.zip'} || true")
+        tg = report_targets()
+        print(f"[report] targets: {' '.join(tg)}")
+        shell(f"cd {REPO} && {PY}/report_bundle.py build --out {REP / 'report.zip'} {' '.join(tg)} || true")
